@@ -99,7 +99,7 @@ async function login(page) {
 // A raiz do admin sempre mostra o login, por isso não voltamos para ela.
 async function aplicarPeriodo(page, iso) {
   const d = br(iso);
-  const url = C.url + URL_SELECAO;
+  const url = new URL(URL_SELECAO, C.url).href;
   await page.goto(url, { waitUntil: "networkidle2", timeout: 60000 });
   if (await page.$("input[type=password]")) { await login(page); await page.goto(url, { waitUntil: "networkidle2", timeout: 60000 }); }
   const ok = await page.evaluate((valor) => {
@@ -182,16 +182,17 @@ async function selecionarEventoNaLista(page, nome, marcar = true) {
     for (const i of document.querySelectorAll("input[type=checkbox]")) {
       let c = i.parentElement, cont = null;
       for (let k = 0; k < 5 && c; k++, c = c.parentElement) {
-        const t = c.textContent || "";
+        const t = (c.textContent || "").replace(/\s+/g, " ").trim(); // o admin real tem muita indentação no HTML
         if (t.length > 4 && t.length < 160 && /\d{2}\/\d{2}\/\d{4}/.test(t)) { cont = c; break; }
       }
-      if (cont && vis(cont)) cards.push({ i, cont, txt: n(cont.textContent) });
+      if (cont && vis(cont)) cards.push({ i, cont, txt: n(cont.textContent), nome: n(cont.querySelector("strong")?.textContent) });
     }
-    const m = cards.filter((x) => x.txt.includes(alvo)).sort((a, b) => (b.txt.startsWith(alvo) - a.txt.startsWith(alvo)) || (a.txt.length - b.txt.length))[0];
+    const m = cards.find((x) => x.nome === alvo) // nome exato primeiro
+      || cards.filter((x) => x.txt.includes(alvo)).sort((a, b) => (b.txt.startsWith(alvo) - a.txt.startsWith(alvo)) || (a.txt.length - b.txt.length))[0];
     if (!m) return null;
     m.i.setAttribute("data-bot-ev", "1");
     const lab = m.i.id ? document.querySelector(`label[for="${m.i.id}"]`) : null;
-    const clique = [m.i, lab, m.i.closest("label"), m.cont].find((e) => e && vis(e));
+    const clique = [m.i.closest(".evento-card"), m.i, lab, m.i.closest("label"), m.cont].find((e) => e && vis(e));
     if (clique) clique.setAttribute("data-bot-evclick", "1");
     return { marcado: m.i.checked };
   }, norm(nome));
@@ -218,14 +219,14 @@ async function selecionarEventoNaLista(page, nome, marcar = true) {
 
 // nomes = ["*"]: "Selecionar Todos" e depois desmarca os de `excluir` (outras operações + _excluir do eventos.json)
 async function gerarRelatorio(page, nomes, excluir = []) {
-  await page.goto(C.url + URL_SELECAO, { waitUntil: "networkidle2", timeout: 45000 });
+  await page.goto(new URL(URL_SELECAO, C.url).href, { waitUntil: "networkidle2", timeout: 45000 });
   await ajustarCortesia(page, false);
   await page.waitForFunction(() => document.querySelectorAll("input[type=checkbox]").length > 2, { timeout: 15000 }).catch(() => {});
   await sleep(600);
   await clicarPorTexto(page, "limpar", { escopo: "button,a" });
   await sleep(500);
   const buscar = async (txt) => {
-    const b = await page.$('input[placeholder*="buscar evento" i]');
+    const b = await page.$('#filtroEventos, input[placeholder*="buscar evento" i]');
     if (!b) return;
     await b.click({ clickCount: 3 }).catch(() => {});
     await page.keyboard.press("Backspace");

@@ -56,7 +56,21 @@ export function criar({ diaSemVendas = null } = {}) {
       <label class="switch"><input type="checkbox" id="chkCortesia" checked><span class="slider"></span></label><strong id="lbl">Com Cortesia</strong></div>
     <button id="todos">Selecionar Todos</button> <button id="limpar">Limpar</button> <button id="gerar">Gerar Relatório</button>
     <div><input id="busca" placeholder="Buscar evento por nome..."></div>
-    <div id="lista">${EVENTOS.map((n, i) => `<div class="card"><input type="checkbox" class="ev" value="${i}"> <strong>${n}</strong><div>15/11/2026</div></div>`).join("")}</div>
+    <div id="lista">${EVENTOS.map((n, i) => `
+                    <div class="card evento-card">
+                            <div class="panel-body">
+                                <div class="evento-item">
+                                    <input type="checkbox" class="ev" value="${i}">
+
+                                    <span class="texto-evento">
+                                        <strong>${n}        </strong><br>
+                                        <small class="text-muted">
+                                            15/11/2026
+                                        </small>
+                                    </span>
+                                </div>
+                            </div>
+                    </div>`).join("")}</div>
     <ul class="pagination"><li><a href="#" data-p="1">1</a></li><li><a href="#" data-p="2">2</a></li></ul>
     <form id="f" method="post" action="/Reports/GerarRelatorioEventosDetalhados"><input type="hidden" name="eventos"><input type="hidden" name="comCortesia"></form>
     <script>
@@ -68,9 +82,10 @@ export function criar({ diaSemVendas = null } = {}) {
         vis.slice((pag - 1) * ${POR_PAGINA}, pag * ${POR_PAGINA}).forEach(c => c.classList.remove('oculto'));
         document.getElementById('cont').textContent = document.querySelectorAll('.ev:checked').length + ' selecionados';
       }
-      document.getElementById('busca').addEventListener('input', e => { filtro = e.target.value.toLowerCase(); pag = 1; desenhar(); });
+      document.getElementById('busca').addEventListener('keyup', e => { filtro = e.target.value.toLowerCase(); pag = 1; desenhar(); });
       document.querySelectorAll('.pagination a').forEach(a => a.addEventListener('click', e => { e.preventDefault(); pag = Number(a.dataset.p); desenhar(); }));
       document.querySelectorAll('.ev').forEach(c => c.addEventListener('change', desenhar));
+      cards.forEach(c => c.addEventListener('click', e => { if (e.target.tagName === 'INPUT') return; const k = c.querySelector('.ev'); k.checked = !k.checked; desenhar(); }));
       document.getElementById('todos').onclick = () => { document.querySelectorAll('.ev').forEach(c => c.checked = true); desenhar(); };
       document.getElementById('limpar').onclick = () => { document.querySelectorAll('.ev').forEach(c => c.checked = false); desenhar(); };
       document.getElementById('chkCortesia').addEventListener('change', e => { document.getElementById('lbl').textContent = e.target.checked ? 'Com Cortesia' : 'Sem Cortesia'; });
