@@ -31,10 +31,11 @@ export default defineConfig(({ mode }) => ({
         ],
       },
       workbox: {
-        // só assets versionados; dados do Supabase nunca vão para o cache
+        // só assets versionados; respostas da /api nunca vão para o cache
         globPatterns: ["**/*.{js,css,html,png,svg,woff2}"],
-        globIgnores: ["**/pdf*.mjs", "**/pdf*.js", "config.js"], // leitor de PDF só carrega em Importar; config vem sempre do servidor
+        globIgnores: ["**/pdf*.mjs", "**/pdf*.js"], // leitor de PDF só carrega em Importar
         navigateFallback: "/index.html",
+        navigateFallbackDenylist: [/^\/api\//, /^\/health/],
         runtimeCaching: [{
           urlPattern: /^https:\/\/fonts\.(googleapis|gstatic)\.com\/.*/,
           handler: "CacheFirst",

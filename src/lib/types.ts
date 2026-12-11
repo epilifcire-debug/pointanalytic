@@ -10,7 +10,7 @@ export const PAPEIS: Record<Papel, string> = {
   master: "Admin Master", financeiro: "Admin Financeiro", rh: "Admin RH", leitura: "Consulta",
 };
 
-export type Me = { id: string; nome: string; email: string; papel: Papel };
+export type Me = { id: string; nome: string; login: string; email: string | null; papel: Papel };
 
 export type VendaRow = {
   data: string; operacao: Operacao; evento: string; setor: string | null; categoria: string | null;
@@ -32,12 +32,12 @@ export type Closing = {
 };
 export type Check = { seller_id: string; checked: boolean; checked_at: string; checked_by_nome: string | null };
 export type Importacao = {
-  id: string; file_name: string; file_path: string; operacao: Operacao; period_start: string; period_end: string;
+  id: string; file_name: string; operacao: Operacao; period_start: string; period_end: string;
   imported_at: string; status: string; total_quantity: number | null; total_amount: number | null;
   event_total: number | null; financial_total: number | null; validation_status: "pendente" | "ok" | "divergente";
   validation_difference: number | null; consolidado: Relatorio["consolidado"] | null; parse_warnings: string[] | null;
 };
-export type UsuarioRow = { id: string; nome: string; email: string; papel: Papel; ativo: boolean };
+export type UsuarioRow = { id: string; nome: string; login: string; email: string | null; papel: Papel; ativo: boolean };
 
 export interface Api {
   modoDemo: boolean;
@@ -65,7 +65,7 @@ export interface Api {
 
   importacoes(ini: string, fim: string): Promise<Importacao[]>;
   importar(arquivo: File, sha256: string, rel: Relatorio, operacao: Operacao, texto: string): Promise<void>;
-  linkPdf(path: string): Promise<string>;
+  linkPdf(imp: Importacao): string;
   excluirImportacao(imp: Importacao): Promise<void>;
 
   usuarios(): Promise<UsuarioRow[]>;

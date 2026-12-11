@@ -2,8 +2,8 @@
 
 Vendas, conferência e fechamento diário do Point do Ingresso. PWA instalável. EFCsys.
 
-- **Stack:** React 19 + TypeScript + Vite, Supabase (Postgres, Auth, Storage, RLS), PWA (`vite-plugin-pwa`), servidor estático `server.mjs` na Shard Cloud.
-- **Skills EFCsys:** `efcsys-standard`, `design-direction`, `ui-ux`, `pwa`, `supabase`, `security`, `shardcloud-deploy`.
+- **Stack:** React 19 + TypeScript + Vite (PWA), servidor Node sem framework (`server.mjs` + `server/`) e **Postgres da Shard Cloud** (banco `efcsys`, schema `point_analytics`).
+- **Skills EFCsys:** `efcsys-standard`, `design-direction`, `ui-ux`, `pwa`, `security`, `shardcloud-deploy`.
 - **Versão:** `package.json` → aparece no login e no menu, abaixo do "by: efcsys".
 
 ## Telas
@@ -25,21 +25,38 @@ Filtros (período, operação, evento, setor, categoria, tipo) ficam na URL e se
 - Precisa de PDF **com texto** (o do coletor/Playwright ou "Salvar como PDF" do Chrome). PDF do "Microsoft Print to PDF" é só imagem e é recusado com aviso.
 - Teste: `npm test -- caminho/relatorio.txt` (texto extraído do PDF). Os textos de relatórios reais ficam em `scripts/fixtures/`, fora do Git.
 
+## Banco (Postgres da Shard)
+- Tudo fica no schema `point_analytics` do banco `efcsys` (o mesmo do app de preços, sem misturar tabelas).
+- O servidor aplica `db/*.sql` sozinho ao subir, uma vez cada (tabela `point_analytics.migracoes`). Mudança de banco = novo arquivo `db/002_....sql`.
+- PDFs originais ficam no próprio banco (`report_files`, bytea). ~200 KB por dia ≈ 75 MB por ano por operação.
+- Só o servidor fala com o banco; o papel de cada usuário é conferido em cada rota da API (`server/api.mjs`).
+
+| Papel | Pode |
+|---|---|
+| Admin Master | tudo; usuários; reabrir dia fechado; excluir importação |
+| Admin Financeiro | importar PDF, conferir, fechar dia, ver valores por vendedor, abrir o PDF |
+| Admin RH | cadastrar vendedores, apelidos e classificar nomes novos; não vê valores financeiros |
+| Consulta | dashboards de vendas e histórico |
+
+RH e Financeiro foram definidos aqui como proposta (a documentação deixava em aberto).
+
+**Login:** usuário ou e-mail + senha (hash scrypt). Sessão em cookie HttpOnly guardada no banco: desativar ou trocar a senha de alguém derruba a sessão na hora. 5 erros seguidos bloqueiam o IP por 15 minutos.
+
+**Admin Master inicial:** se não houver nenhum Master, o servidor cria a partir de `ADMIN_USUARIO`/`ADMIN_EMAIL`/`ADMIN_SENHA_HASH`. Gere o hash no seu PC com `node scripts/gerar-senha.mjs "sua senha"`.
+
 ## Rodar local
 ```bash
 npm install
-cp .env.example .env   # preencher com o projeto Supabase
-npm run dev
+cp .env.example .env   # DATABASE_URL de um Postgres local (DATABASE_SSL=false) e o hash da senha
+npm run build && node --env-file=.env server.mjs   # app + API em http://localhost:80 (ou PORT)
 ```
 Preview com dados de exemplo (sem Supabase): `npm run build:demo` e abrir `dist-demo/index.html` num servidor estático.
 
 ## Publicar na Shard Cloud
-1. `npm run build` e enviar a pasta `dist/` junto (a Shard roda só `node server.mjs`, sem build).
-2. Aplicação a partir deste repositório (`.shardcloud` já define `MAIN=server.mjs`, 512 MB).
-3. Variáveis no painel (as mesmas do `.env`): `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY`, `VITE_LOGIN_DOMAIN`. O `server.mjs` entrega esses valores em `/config.js`, então trocar o projeto Supabase não exige rebuild.
-4. Conferir `/health` e entrar com o Admin Master.
-
-Banco: ver `supabase/README.md`.
+1. `npm run build` e enviar a pasta `dist/` junto (a Shard roda `node server.mjs`; o `dist/` já vai no repositório).
+2. Aplicação Node a partir deste repositório, branch `main` (`.shardcloud`: `MAIN=server.mjs`, 512 MB).
+3. Variáveis no painel: as do `.env.example` (`DATABASE_URL`, `DATABASE_SSL`, `ADMIN_*`, `NODE_ENV`).
+4. Conferir nos logs `Banco: aplicado 001_inicial.sql` e `Admin Master criado`, abrir `/health` (deve responder `ok`, já testando o banco) e entrar.
 
 ## Pendências conhecidas
 - Coletor: falta o envio automático do PDF diário para o app (hoje o upload é pela tela Importar) e o `diario.js` às 00:05.

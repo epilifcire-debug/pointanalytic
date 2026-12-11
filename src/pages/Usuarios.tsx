@@ -54,12 +54,12 @@ export default function Usuarios() {
             <tbody>{lista.map((u) => (
               <tr key={u.id} className={u.ativo ? "" : "inativo"}>
                 <td>{u.nome}{u.id === me.id && <span className="tag">você</span>}</td>
-                <td>{u.email.endsWith("@pointanalytics.local") ? u.email.split("@")[0] : u.email}</td>
+                <td>{u.login}</td>
                 <td>{PAPEIS[u.papel]}</td>
                 <td><span className={`status ${u.ativo ? "ok" : "neutro"}`}>{u.ativo ? "Ativo" : "Inativo"}</span></td>
                 <td className="acoes">
-                  <IconBtn label={`Editar ${u.nome}`} onClick={() => setForm({ id: u.id, nome: u.nome, login: u.email, senha: "", papel: u.papel, ativo: u.ativo })}><Pencil size={18} /></IconBtn>
-                  <IconBtn label={`Redefinir senha de ${u.nome}`} onClick={() => setForm({ id: u.id, nome: u.nome, login: u.email, senha: "", papel: u.papel, ativo: u.ativo, soSenha: true })}><KeyRound size={18} /></IconBtn>
+                  <IconBtn label={`Editar ${u.nome}`} onClick={() => setForm({ id: u.id, nome: u.nome, login: u.login, senha: "", papel: u.papel, ativo: u.ativo })}><Pencil size={18} /></IconBtn>
+                  <IconBtn label={`Redefinir senha de ${u.nome}`} onClick={() => setForm({ id: u.id, nome: u.nome, login: u.login, senha: "", papel: u.papel, ativo: u.ativo, soSenha: true })}><KeyRound size={18} /></IconBtn>
                 </td>
               </tr>
             ))}</tbody>

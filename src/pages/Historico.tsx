@@ -25,9 +25,6 @@ export default function Historico() {
   useEffect(carregar, [carregar]);
 
   const visiveis = rows?.filter((r) => (!op || r.operacao === op) && (!val || r.validation_status === val)) ?? null;
-  const baixar = async (r: Importacao) => {
-    try { window.open(await api.linkPdf(r.file_path), "_blank", "noopener"); } catch (e) { toast(mensagemErro(e), "error"); }
-  };
 
   return (
     <>
@@ -61,7 +58,7 @@ export default function Historico() {
                 <td className={`r num ${r.validation_difference ? "txt-erro" : ""}`}>{brl(r.validation_difference)}</td>
                 <td><span className={`status ${r.validation_status === "ok" ? "ok" : "erro"}`}>{r.validation_status === "ok" ? "Confere" : "Divergência"}</span></td>
                 <td className="acoes">
-                  {pode.financeiro(me.papel) && <IconBtn label="Baixar PDF original" onClick={() => baixar(r)}><Download size={18} /></IconBtn>}
+                  {pode.financeiro(me.papel) && !api.modoDemo && <a className="icon-btn" href={api.linkPdf(r)} target="_blank" rel="noopener" aria-label="Abrir PDF original" data-tip="Abrir PDF original"><Download size={18} /></a>}
                   {pode.excluirImportacao(me.papel) && <IconBtn label="Excluir importação" danger onClick={() => setExcluir(r)}><Trash2 size={18} /></IconBtn>}
                 </td>
               </tr>

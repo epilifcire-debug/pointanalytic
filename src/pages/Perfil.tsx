@@ -31,7 +31,8 @@ export default function Perfil() {
         <section className="card">
           <h2>{me.nome}</h2>
           <dl className="resumo-import">
-            <div><dt>Login</dt><dd>{me.email.endsWith("@pointanalytics.local") ? me.email.split("@")[0] : me.email}</dd></div>
+            <div><dt>Login</dt><dd>{me.login}</dd></div>
+            {me.email && me.email !== me.login && <div><dt>E-mail</dt><dd>{me.email}</dd></div>}
             <div><dt>Perfil de acesso</dt><dd>{PAPEIS[me.papel]}</dd></div>
           </dl>
           <button className="btn" onClick={() => api.sair()}><LogOut size={16} /> Sair</button>

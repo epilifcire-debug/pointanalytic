@@ -1,142 +1,81 @@
-import { createClient } from "@supabase/supabase-js";
-import type { Api, Check, Closing, Importacao, Me, PagamentoRow, VendaRow, Vendedor } from "./types";
+// Cliente da API do servidor (Postgres da Shard). Sessão em cookie HttpOnly: o navegador manda sozinho.
+import type { Api } from "./types";
 
-// Valores públicos (URL + chave publishable). Nada secreto aqui: a segurança está no RLS.
-// Em produção vêm de /config.js (variáveis do painel da Shard Cloud); no dev, do .env do Vite.
-const CFG = (window as unknown as { __CFG__?: { url: string; key: string; dominio: string } | null }).__CFG__;
-const URL_ = CFG?.url || (import.meta.env.VITE_SUPABASE_URL as string);
-const KEY = CFG?.key || (import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY as string);
-const DOMINIO = CFG?.dominio || (import.meta.env.VITE_LOGIN_DOMAIN as string) || "pointanalytics.local";
-if (!URL_ || !KEY) throw new Error("Configuração ausente: VITE_SUPABASE_URL e VITE_SUPABASE_PUBLISHABLE_KEY.");
+const ouvintes = new Set<(logado: boolean) => void>();
+const avisar = (logado: boolean) => ouvintes.forEach((f) => f(logado));
 
-export const supabase = createClient(URL_, KEY, {
-  auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false },
-});
-
-const ok = <T>(r: { data: T; error: unknown }) => {
-  if (r.error) throw r.error;
-  return r.data;
-};
-
-// PostgREST devolve no máximo 1000 linhas por vez: busca em páginas
-// shortcut: agrega no navegador; se o período passar de ~50 mil linhas, trocar por RPC de agregação no banco
-async function todas<T>(montar: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: unknown }>) {
-  const out: T[] = [];
-  for (let from = 0; ; from += 1000) {
-    const r = await montar(from, from + 999);
-    const d = ok(r) ?? [];
-    out.push(...d);
-    if (d.length < 1000) return out;
+async function chamar<T>(metodo: string, caminho: string, corpo?: unknown): Promise<T> {
+  let r: Response;
+  try {
+    r = await fetch(caminho, {
+      method: metodo,
+      credentials: "same-origin",
+      headers: corpo === undefined ? {} : { "Content-Type": "application/json" },
+      body: corpo === undefined ? undefined : JSON.stringify(corpo),
+    });
+  } catch {
+    throw new Error("Sem conexão com o servidor. Verifique a internet e tente de novo.");
   }
+  const dados = r.headers.get("content-type")?.includes("json") ? await r.json() : null;
+  if (!r.ok) {
+    if (r.status === 401 && caminho !== "/api/entrar") avisar(false); // sessão caiu: volta para o login
+    throw Object.assign(new Error(dados?.erro ?? `Erro ${r.status}.`), { status: r.status });
+  }
+  return dados as T;
+}
+const get = <T>(c: string) => chamar<T>("GET", c);
+const post = <T>(c: string, b: unknown = {}) => chamar<T>("POST", c, b);
+const qs = (o: Record<string, string>) => new URLSearchParams(o).toString();
+
+function base64(buf: ArrayBuffer) {
+  const bytes = new Uint8Array(buf);
+  let s = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(s);
 }
 
 export const api: Api = {
   modoDemo: false,
 
-  async entrar(login, senha) {
-    const l = login.trim().toLowerCase();
-    const email = l.includes("@") ? l : `${l.replace(/\s+/g, ".")}@${DOMINIO}`;
-    const { error } = await supabase.auth.signInWithPassword({ email, password: senha });
-    if (error) throw error;
+  async entrar(login, senha) { await post("/api/entrar", { login, senha }); avisar(true); },
+  async sair() { await post("/api/sair").catch(() => {}); avisar(false); },
+  async sessaoAtiva() {
+    try { await get("/api/me"); return true; } catch (e) { if ((e as { status?: number }).status === 401) return false; throw e; }
   },
-  async sair() { await supabase.auth.signOut(); },
-  async sessaoAtiva() { return !!(await supabase.auth.getSession()).data.session; },
-  aoMudarSessao(cb) {
-    const { data } = supabase.auth.onAuthStateChange((_e, s) => cb(!!s));
-    return () => data.subscription.unsubscribe();
-  },
-  async me() {
-    const { data: { user } } = await supabase.auth.getUser();
-    if (!user) throw new Error("Sessão expirada.");
-    const p = ok(await supabase.from("usuarios").select("id,nome,email,papel,ativo").eq("id", user.id).maybeSingle()) as (Me & { ativo: boolean }) | null;
-    if (!p) { await supabase.auth.signOut(); throw new Error("Seu usuário ainda não tem perfil no Point Analytics. Fale com o Admin Master."); }
-    if (!p.ativo) { await supabase.auth.signOut(); throw new Error("Seu acesso está desativado. Fale com o Admin Master."); }
-    return { id: p.id, nome: p.nome, email: p.email, papel: p.papel };
-  },
-  async trocarMinhaSenha(senha) { const { error } = await supabase.auth.updateUser({ password: senha }); if (error) throw error; },
+  aoMudarSessao(cb) { ouvintes.add(cb); return () => { ouvintes.delete(cb); }; },
+  me: () => get("/api/me"),
+  async trocarMinhaSenha(senha) { await post("/api/minha-senha", { senha }); },
 
-  async vendas(ini, fim) {
-    return (await todas<VendaRow>((a, b) => supabase.from("v_vendas").select("*").gte("data", ini).lte("data", fim).order("data").range(a, b)))
-      .map((v) => ({ ...v, total: Number(v.total), valor_unitario: v.valor_unitario == null ? null : Number(v.valor_unitario) }));
-  },
-  async pagamentos(data, operacao) {
-    return (await todas<PagamentoRow>((a, b) => supabase.from("v_pagamentos").select("*").eq("data", data).eq("operacao", operacao).range(a, b)))
-      .map((p) => ({ ...p, valor: Number(p.valor) }));
-  },
-  async grupos() { return ok(await supabase.from("seller_groups").select("code,name,ordem").order("ordem")) ?? []; },
-  async vendedores() {
-    const vs = ok(await supabase.from("sellers").select("id,name,group_code,fixo,active,seller_aliases(id,alias)").order("name")) as (Omit<Vendedor, "aliases"> & { seller_aliases: Vendedor["aliases"] })[];
-    return vs.map(({ seller_aliases, ...v }) => ({ ...v, aliases: seller_aliases ?? [] }));
-  },
-  async salvarVendedor({ id, ...v }) {
-    const nome = { ...v, name: v.name.trim() };
-    const r = id
-      ? await supabase.from("sellers").update(nome).eq("id", id).select("id").single()
-      : await supabase.from("sellers").insert(nome).select("id").single();
-    if (r.error?.code === "23505") throw new Error("Já existe um vendedor com este nome.");
-    return (ok(r) as { id: string }).id;
-  },
-  async adicionarAlias(seller_id, alias) {
-    const r = await supabase.from("seller_aliases").insert({ seller_id, alias: alias.trim() }).select("id").single();
-    if (r.error?.code === "23505") throw new Error("Esse apelido já está ligado a um vendedor.");
-    return (ok(r) as { id: string }).id;
-  },
-  async removerAlias(id) { ok(await supabase.from("seller_aliases").delete().eq("id", id)); },
-  async nomesPendentes() {
-    return ((ok(await supabase.rpc("nomes_pendentes")) ?? []) as { nome: string; ocorrencias: number; valor: number; ultima_data: string }[])
-      .map((p) => ({ ...p, valor: Number(p.valor), ocorrencias: Number(p.ocorrencias) }));
-  },
-  async classificarNome(nome, seller_id) { ok(await supabase.rpc("classificar_nome", { p_nome: nome, p_seller_id: seller_id })); },
+  vendas: (ini, fim) => get(`/api/vendas?${qs({ ini, fim })}`),
+  pagamentos: (data, op) => get(`/api/pagamentos?${qs({ data, op })}`),
+  grupos: () => get("/api/grupos"),
+  vendedores: () => get("/api/vendedores"),
+  async salvarVendedor(v) { return (await post<{ id: string }>("/api/vendedores", v)).id; },
+  async adicionarAlias(seller_id, alias) { return (await post<{ id: string }>("/api/aliases", { seller_id, alias })).id; },
+  async removerAlias(id) { await chamar("DELETE", `/api/aliases/${id}`); },
+  nomesPendentes: () => get("/api/pendentes"),
+  async classificarNome(nome, seller_id) { await post("/api/classificar", { nome, seller_id }); },
 
-  async fechamento(data, operacao) {
-    const closing = ok(await supabase.from("daily_closings").select("*").eq("date", data).eq("operacao", operacao).maybeSingle()) as Closing | null;
-    const checks = closing
-      ? (ok(await supabase.from("seller_checks").select("seller_id,checked,checked_at,checked_by_nome").eq("closing_id", closing.id)) as Check[])
-      : [];
-    return { closing, checks };
-  },
-  async marcarConferido(data, operacao, seller_id, checked) {
-    ok(await supabase.rpc("marcar_conferido", { p_data: data, p_operacao: operacao, p_seller_id: seller_id, p_checked: checked }));
-  },
-  async fecharDia(data, operacao) { ok(await supabase.rpc("fechar_dia", { p_data: data, p_operacao: operacao })); },
-  async reabrirDia(data, operacao) { ok(await supabase.rpc("reabrir_dia", { p_data: data, p_operacao: operacao })); },
+  fechamento: (data, op) => get(`/api/fechamento?${qs({ data, op })}`),
+  async marcarConferido(data, operacao, seller_id, checked) { await post("/api/conferir", { data, operacao, seller_id, checked }); },
+  async fecharDia(data, operacao) { await post("/api/fechar", { data, operacao }); },
+  async reabrirDia(data, operacao) { await post("/api/reabrir", { data, operacao }); },
 
-  async importacoes(ini, fim) {
-    return (ok(await supabase.from("report_imports")
-      .select("id,file_name,file_path,operacao,period_start,period_end,imported_at,status,total_quantity,total_amount,event_total,financial_total,validation_status,validation_difference,consolidado,parse_warnings")
-      .lte("period_start", fim).gte("period_end", ini).order("period_start", { ascending: false }).order("imported_at", { ascending: false })) ?? []) as Importacao[];
-  },
-  async importar(arquivo, sha256, rel, operacao, texto) {
-    const [a, m] = (rel.period_start ?? "0000-00").split("-");
-    const path = `${operacao}/${a}/${m}/relatorio-${rel.period_start}_${rel.period_end}-${sha256.slice(0, 8)}.pdf`;
-    const up = await supabase.storage.from("relatorios").upload(path, arquivo, { contentType: "application/pdf", upsert: false });
-    if (up.error && !/exists|duplicate/i.test(up.error.message)) throw up.error;
+  importacoes: (ini, fim) => get(`/api/importacoes?${qs({ ini, fim })}`),
+  async importar(arquivo, _sha, rel, operacao, texto) {
     const { vendas, pagamentos, consolidado, avisos, period_start, period_end, report_generated_at,
       total_quantity, event_total, financial_total, total_amount } = rel;
-    const r = await supabase.rpc("importar_relatorio", { p: {
-      file_name: arquivo.name, file_path: path, file_sha256: sha256, file_size: arquivo.size, operacao,
-      period_start, period_end, report_generated_at, total_quantity, event_total, financial_total, total_amount,
-      vendas, pagamentos, consolidado, avisos, raw_text: texto,
-    } });
-    if (r.error) {
-      if (!up.error) await supabase.storage.from("relatorios").remove([path]); // não deixa PDF órfão
-      throw r.error;
-    }
+    await post("/api/importar", {
+      pdf_base64: base64(await arquivo.arrayBuffer()),
+      dados: { file_name: arquivo.name, operacao, period_start, period_end, report_generated_at, total_quantity,
+        event_total, financial_total, total_amount, vendas, pagamentos, consolidado, avisos, raw_text: texto },
+    });
   },
-  async linkPdf(path) {
-    return (ok(await supabase.storage.from("relatorios").createSignedUrl(path, 300)) as { signedUrl: string }).signedUrl;
-  },
-  async excluirImportacao(imp) {
-    ok(await supabase.from("report_imports").delete().eq("id", imp.id));
-    await supabase.storage.from("relatorios").remove([imp.file_path]);
-  },
+  linkPdf: (imp) => `/api/importacoes/${imp.id}/pdf`,
+  async excluirImportacao(imp) { await chamar("DELETE", `/api/importacoes/${imp.id}`); },
 
-  async usuarios() { return ok(await supabase.from("usuarios").select("id,nome,email,papel,ativo").order("nome")) ?? []; },
-  async criarUsuario(nome, login, senha, papel) {
-    ok(await supabase.rpc("admin_criar_usuario", { p_nome: nome, p_login: login, p_senha: senha, p_papel: papel }));
-  },
-  async editarUsuario(id, nome, papel, ativo) {
-    ok(await supabase.rpc("admin_editar_usuario", { p_id: id, p_nome: nome, p_papel: papel, p_ativo: ativo }));
-  },
-  async trocarSenha(id, senha) { ok(await supabase.rpc("admin_trocar_senha", { p_id: id, p_senha: senha })); },
+  usuarios: () => get("/api/usuarios"),
+  async criarUsuario(nome, login, senha, papel) { await post("/api/usuarios", { nome, login, senha, papel }); },
+  async editarUsuario(id, nome, papel, ativo) { await chamar("PATCH", `/api/usuarios/${id}`, { nome, papel, ativo }); },
+  async trocarSenha(id, senha) { await post(`/api/usuarios/${id}/senha`, { senha }); },
 };

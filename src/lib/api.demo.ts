@@ -72,7 +72,7 @@ for (const data of DIAS) {
     const fin = pagamentos.filter((p) => p.data === data && p.operacao === op).reduce((a, p) => a + p.valor, 0);
     const tev = vendas.filter((v) => v.data === data && v.operacao === op).reduce((a, v) => a + v.total, 0);
     importacoes.push({
-      id: `i-${data}-${op}`, file_name: `relatorio-${data}.pdf`, file_path: "", operacao: op, period_start: data, period_end: data,
+      id: `i-${data}-${op}`, file_name: `relatorio-${data}.pdf`, operacao: op, period_start: data, period_end: data,
       imported_at: `${somaDias(data, 1)}T00:07:00-03:00`, status: "processado", total_quantity: vendas.filter((v) => v.data === data && v.operacao === op).reduce((a, v) => a + v.quantidade, 0),
       total_amount: fin, event_total: tev, financial_total: fin, validation_status: Math.round((fin - tev) * 100) === 0 ? "ok" : "divergente",
       validation_difference: fin - tev, consolidado: null, parse_warnings: [],
@@ -84,11 +84,11 @@ pendentes.push({ nome: "HIGOR PRECAJU", ocorrencias: pagamentos.filter((p) => p.
 
 const closings: Closing[] = [];
 const checks = new Map<string, Check[]>();
-const ME: Me = { id: "u1", nome: "Eric Filipe", email: "epilif.cire@gmail.com", papel: "master" };
+const ME: Me = { id: "u1", nome: "Eric Filipe", login: "eric", email: "epilif.cire@gmail.com", papel: "master" };
 const usuarios: UsuarioRow[] = [
-  { id: "u1", nome: "Eric Filipe", email: "epilif.cire@gmail.com", papel: "master", ativo: true },
-  { id: "u2", nome: "Financeiro", email: "financeiro@pointanalytics.local", papel: "financeiro", ativo: true },
-  { id: "u3", nome: "RH", email: "rh@pointanalytics.local", papel: "rh", ativo: true },
+  { id: "u1", nome: "Eric Filipe", login: "eric", email: "epilif.cire@gmail.com", papel: "master", ativo: true },
+  { id: "u2", nome: "Financeiro", login: "financeiro", email: null, papel: "financeiro", ativo: true },
+  { id: "u3", nome: "RH", login: "rh", email: null, papel: "rh", ativo: true },
 ];
 let logado = false;
 const ouvintes: ((l: boolean) => void)[] = [];
@@ -137,10 +137,10 @@ export const api: Api = {
   async reabrirDia(d, o) { const c = closings.find((x) => x.date === d && x.operacao === o); if (c) Object.assign(c, { status: "aberto", closed_at: null }); },
   importacoes: (ini, fim) => espera(importacoes.filter((i) => i.period_start <= fim && i.period_end >= ini).reverse()),
   async importar() { throw new Error("No preview nada é gravado. No app real o PDF é lido e importado aqui."); },
-  async linkPdf() { throw new Error("No preview não há PDF guardado."); },
+  linkPdf: () => "#",
   async excluirImportacao(imp) { importacoes.splice(importacoes.indexOf(importacoes.find((i) => i.id === imp.id)!), 1); },
   usuarios: () => espera(usuarios),
-  async criarUsuario(nome, login, _s, papel) { usuarios.push({ id: `u${++n}`, nome, email: login.includes("@") ? login : `${login}@pointanalytics.local`, papel, ativo: true }); },
+  async criarUsuario(nome, login, _s, papel) { usuarios.push({ id: `u${++n}`, nome, login, email: login.includes("@") ? login : null, papel, ativo: true }); },
   async editarUsuario(id, nome, papel, ativo) { Object.assign(usuarios.find((u) => u.id === id)!, { nome, papel, ativo }); },
   async trocarSenha() {},
 };
