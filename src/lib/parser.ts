@@ -113,7 +113,7 @@ export function parseRelatorio(texto: string): Relatorio {
       }
     } else if (secao === "usuarios") {
       let m: RegExpExecArray | null;
-      if (RE.cabForma.test(l)) { if (pend.length) vendedor = pend[pend.length - 1]; pend = []; usu = 0; }
+      if (RE.cabForma.test(l)) { if (pend.length) vendedor = pend[pend.length - 1].replace(/^[^\p{L}\p{N}]+/u, "").trim(); pend = []; usu = 0; } // o PDF real põe "👤 " antes do nome
       else if ((m = RE.subtotalUsuario.exec(l))) {
         if (cent(usu) !== cent(num(m[1]))) r.avisos.push(`Subtotal de ${vendedor}: lido R$ ${m[1]}, somado R$ ${brl(usu)}.`);
       } else if ((m = RE.totalGeralValor.exec(l))) r.financial_total = num(m[1]);
