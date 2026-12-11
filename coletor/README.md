@@ -17,6 +17,13 @@ node coletor.mjs historico 2026-04-13 2026-04-14 --sem-envio   # teste: gera só
 ```
 Para ver o navegador trabalhando no teste, ponha `HEADLESS=false` no `.env`.
 
+## Rodar sozinho todo dia (Agendador de Tarefas)
+```powershell
+powershell -ExecutionPolicy Bypass -File .\agendar.ps1
+```
+Agenda `rodar-diario.cmd` para 00:05 (coleta o dia anterior). Se o PC estiver desligado nesse horário, roda assim que ligar.
+Log em `logs\diario.log`. Para testar na hora: `Start-ScheduledTask -TaskName "Point Analytics - Coletor"`.
+
 ## Comandos
 | Comando | O que faz |
 |---|---|
