@@ -1,0 +1,18 @@
+{
+  "name": "point-analytics-coletor",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Coleta os relatórios diários do Point do Ingresso Admin (Pré-Caju e Shows) em PDF e envia ao Point Analytics",
+  "engines": { "node": ">=23.6" },
+  "scripts": {
+    "diario": "node coletor.mjs diario",
+    "historico": "node coletor.mjs historico",
+    "enviar": "node coletor.mjs enviar",
+    "teste": "node teste/rodar.mjs"
+  },
+  "dependencies": {
+    "pdfjs-dist": "^5.4.0",
+    "puppeteer-core": "23.11.1"
+  }
+}
