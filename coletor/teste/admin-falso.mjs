@@ -4,7 +4,8 @@
 import http from "node:http";
 import eventosCfg from "../eventos.json" with { type: "json" };
 
-export const EVENTOS = ["TAJJA - EVENTO TESTE 1 PDI 1", ...eventosCfg.PRECAJU, ...eventosCfg.SHOWS];
+export const SHOWS = ["NONA NA PRAIA", "paGGodin - Léo Santana", "PRÉ-RÉVEILLON COM AMOR"];
+export const EVENTOS = ["TAJJA - EVENTO TESTE 1 PDI 1", ...eventosCfg.PRECAJU, ...SHOWS];
 const POR_PAGINA = 12;
 const fmt = (n) => n.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
@@ -70,6 +71,7 @@ export function criar({ diaSemVendas = null } = {}) {
       document.getElementById('busca').addEventListener('input', e => { filtro = e.target.value.toLowerCase(); pag = 1; desenhar(); });
       document.querySelectorAll('.pagination a').forEach(a => a.addEventListener('click', e => { e.preventDefault(); pag = Number(a.dataset.p); desenhar(); }));
       document.querySelectorAll('.ev').forEach(c => c.addEventListener('change', desenhar));
+      document.getElementById('todos').onclick = () => { document.querySelectorAll('.ev').forEach(c => c.checked = true); desenhar(); };
       document.getElementById('limpar').onclick = () => { document.querySelectorAll('.ev').forEach(c => c.checked = false); desenhar(); };
       document.getElementById('chkCortesia').addEventListener('change', e => { document.getElementById('lbl').textContent = e.target.checked ? 'Com Cortesia' : 'Sem Cortesia'; });
       document.getElementById('gerar').onclick = () => {

@@ -166,7 +166,7 @@ async function ajustarCortesia(page, ligada) {
 
 const contarSelecionados = (page) => page.evaluate(() => { const m = document.body.innerText.match(/(\d+)\s*selecionados?/i); return m ? Number(m[1]) : null; });
 
-async function selecionarEventoNaLista(page, nome) {
+async function selecionarEventoNaLista(page, nome, marcar = true) {
   const tentar = () => page.evaluate((alvo) => {
     const n = (s) => (s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, " ").trim().toLowerCase();
     const vis = (e) => { if (!e) return false; const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
@@ -199,17 +199,18 @@ async function selecionarEventoNaLista(page, nome) {
     }
   }
   if (!info) return false;
-  if (!info.marcado) {
+  if (info.marcado !== marcar) {
     const h = await page.$('[data-bot-evclick="1"]');
     if (h) await h.click().catch(() => {}); else await page.evaluate(() => document.querySelector('[data-bot-ev="1"]')?.click());
     await sleep(500);
   }
-  let ok = await page.evaluate(() => !!document.querySelector('[data-bot-ev="1"]')?.checked);
-  if (!ok) { await page.evaluate(() => document.querySelector('[data-bot-ev="1"]')?.click()); await sleep(500); ok = await page.evaluate(() => !!document.querySelector('[data-bot-ev="1"]')?.checked); }
-  return ok;
+  const estado = () => page.evaluate(() => !!document.querySelector('[data-bot-ev="1"]')?.checked);
+  if ((await estado()) !== marcar) { await page.evaluate(() => document.querySelector('[data-bot-ev="1"]')?.click()); await sleep(500); }
+  return (await estado()) === marcar;
 }
 
-async function gerarRelatorio(page, nomes) {
+// nomes = ["*"]: "Selecionar Todos" e depois desmarca os de `excluir` (outras operações + _excluir do eventos.json)
+async function gerarRelatorio(page, nomes, excluir = []) {
   await page.goto(C.url + URL_SELECAO, { waitUntil: "networkidle2", timeout: 45000 });
   await ajustarCortesia(page, false);
   await page.waitForFunction(() => document.querySelectorAll("input[type=checkbox]").length > 2, { timeout: 15000 }).catch(() => {});
@@ -224,6 +225,16 @@ async function gerarRelatorio(page, nomes) {
     if (txt) await b.type(txt, { delay: 20 });
     await sleep(800);
   };
+  if (nomes[0] === "*") {
+    await buscar("");
+    if (!(await clicarPorTexto(page, "selecionar todos", { escopo: "button,a" }))) throw new Error('Botão "Selecionar Todos" não encontrado.');
+    await sleep(800);
+    for (const nome of excluir) { await buscar(nome); await selecionarEventoNaLista(page, nome, false); } // quem não está na lista é ignorado
+    await buscar("");
+    const qtd = await contarSelecionados(page);
+    if (qtd === 0) { await dump(page, "erro-selecao"); throw new Error("Nenhum evento ficou marcado depois de Selecionar Todos."); }
+    log(`Todos os eventos marcados, menos ${excluir.length} da exclusão: ${qtd ?? "?"} selecionados`);
+  } else {
   let faltou = [];
   for (const nome of nomes) { await buscar(nome); if (!(await selecionarEventoNaLista(page, nome))) faltou.push(nome); }
   if (faltou.length) { // plano B sem busca, percorrendo as páginas
@@ -238,6 +249,7 @@ async function gerarRelatorio(page, nomes) {
   }
   log(`Eventos marcados: ${qtd ?? nomes.length} de ${nomes.length}`);
   await buscar("");
+  }
   await Promise.all([
     page.waitForNavigation({ waitUntil: "networkidle2", timeout: 60000 }).catch(() => null),
     clicarPorTexto(page, "gerar relatorio", { escopo: "button,a,input[type=submit],input[type=button]" }).then((c) => { if (!c) throw new Error('Botão "Gerar Relatório" não encontrado.'); }),
@@ -369,7 +381,8 @@ export async function executar(argv = process.argv.slice(2)) {
             log(`===== ${br(dia)} · ${op} =====`);
             const p = await abrir();
             await aplicarPeriodo(p, dia);
-            await gerarRelatorio(p, EVENTOS[op]);
+            const excluir = Object.entries(EVENTOS).filter(([k, v]) => k !== op && Array.isArray(v)).flatMap(([, v]) => v).filter((n) => n !== "*");
+            await gerarRelatorio(p, EVENTOS[op], excluir);
             const tam = await salvarPdf(p, arq);
             resumo.gerados++;
             log(`✓ PDF salvo (${Math.round(tam / 1024)} KB): ${path.relative(DIR, arq)}`);

@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { criar } from "./admin-falso.mjs";
+import { criar, EVENTOS, SHOWS } from "./admin-falso.mjs";
 
 const admin = criar({ diaSemVendas: "15/04/2026" });
 const url = await admin.ouvir();
@@ -23,6 +23,8 @@ assert.ok(caminhoPdf("PRECAJU", "2026-04-13").includes(path.join("PRECAJU", "202
 assert.ok(admin.st.relatorios.every((x) => !x.cortesia), "sempre sem cortesia");
 assert.ok(admin.st.relatorios.every((x) => x.periodo[0] === x.periodo[1]), "um dia por relatório");
 assert.equal(admin.st.relatorios.find((x) => x.periodo[0] === "13/04/2026" && x.ids.length === 15)?.ids.length, 15, "15 eventos do Pré-Caju");
+const shows = admin.st.relatorios.filter((x) => x.ids.length !== 15);
+assert.ok(shows.length === 3 && shows.every((x) => x.ids.map((i) => EVENTOS[i]).sort().join("|") === [...SHOWS].sort().join("|")), "Shows = todos menos Pré-Caju e evento teste");
 if (enviar) { assert.equal(r.enviados, 4); assert.equal(r.semVendas, 2, "15/04 sem vendas nas duas operações"); }
 console.log("✔ coleta: 6 PDFs, sem cortesia, um dia cada, pasta por mês" + (enviar ? ", 4 enviados e 2 sem vendas" : ""));
 

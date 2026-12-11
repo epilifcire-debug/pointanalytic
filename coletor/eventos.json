@@ -1,5 +1,5 @@
 {
-  "_leia": "Eventos marcados no relatório Múltiplos Eventos Detalhado, por operação. Use o nome como aparece no cartão do admin (sem a data). Para trocar a lista, edite aqui.",
+  "_leia": "Eventos marcados no relatório Múltiplos Eventos Detalhado, por operação. Use o nome como aparece no cartão do admin (sem a data). [\"*\"] = Selecionar Todos e desmarcar os eventos das outras operações e os de \"_excluir\".",
   "PRECAJU": [
     "CAMAROTE AJU DOMINGO (15/11)",
     "BLOCO VEM COM O GIGANTE LEO",
@@ -18,8 +18,9 @@
     "COMBO BL.TOMATE+ENSIAO(25/07)"
   ],
   "SHOWS": [
-    "NONA NA PRAIA",
-    "paGGodin - Léo Santana",
-    "PRÉ-RÉVEILLON COM AMOR"
+    "*"
+  ],
+  "_excluir": [
+    "TAJJA - EVENTO TESTE 1 PDI 1"
   ]
 }
