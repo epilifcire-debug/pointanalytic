@@ -1,6 +1,6 @@
 import { Download } from "lucide-react";
 import { useVendas } from "../lib/filtros";
-import { agrupar, soma } from "../lib/calc";
+import { agrupar, ordenarLotes, soma } from "../lib/calc";
 import { baixarCsv } from "../lib/csv";
 import { brl, qtd } from "../lib/format";
 import { FiltrosBar } from "../components/Filtros";
@@ -36,7 +36,7 @@ export default function Lotes() {
                     <summary><span className="ev-nome">{e.chave}</span><span className="num">{qtd(e.qtd)} ingr.</span><b className="num">{brl(e.valor)}</b></summary>
                     {grupos.map((g) => {
                       const [setor, categoria] = g.chave.split("|");
-                      const ls = doEv.filter((l) => `${l.setor}|${l.categoria}` === g.chave).sort((a, b) => b.valor - a.valor);
+                      const ls = ordenarLotes(doEv.filter((l) => `${l.setor}|${l.categoria}` === g.chave).sort((a, b) => b.valor - a.valor));
                       return (
                         <div key={g.chave} className="tabela-wrap">
                           <table className="tabela">

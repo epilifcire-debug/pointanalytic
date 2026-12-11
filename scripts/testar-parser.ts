@@ -2,10 +2,14 @@
 import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import { parseRelatorio, tipoDoLote } from "../src/lib/parser.ts";
+import { ordenarLotes } from "../src/lib/calc.ts";
 
 assert.equal(tipoDoLote("1º LOTE CAMAROTE AJU SAB MEIA.", "INGRESSO"), "MEIA");
 assert.equal(tipoDoLote("1º COMBO BLOCO DO TOMATE + ENSAIO (25/07) ARENA", "COMBO"), "COMBO");
 assert.equal(tipoDoLote("INGRESSO BLACK FRIDAY NONA NA PRAIA", "BLACK FRIDAY"), "BLACK FRIDAY");
+
+assert.deepEqual(ordenarLotes(["2° LOTE OPEN BEER MEIA", "1° LOTE OPEN BEER MEIA", "LOTE PROMOCIONAL OPEN BEER MEIA", "3º LOTE OPEN BEER MEIA"].map((lote) => ({ lote }))).map((l) => l.lote),
+  ["1° LOTE OPEN BEER MEIA", "2° LOTE OPEN BEER MEIA", "LOTE PROMOCIONAL OPEN BEER MEIA", "3º LOTE OPEN BEER MEIA"]);
 
 for (const f of process.argv.slice(2)) {
   const r = parseRelatorio(readFileSync(f, "utf8"));
