@@ -1,4 +1,4 @@
-# Agenda o coletor para rodar todo dia às 00:05 (coleta o dia anterior).
+﻿# Agenda o coletor para rodar todo dia às 00:05 (coleta o dia anterior).
 # Rodar UMA vez, no PowerShell, dentro da pasta coletor:   powershell -ExecutionPolicy Bypass -File .\agendar.ps1
 # Se o PC estiver desligado às 00:05, roda assim que ligar (StartWhenAvailable).
 $pasta = $PSScriptRoot
