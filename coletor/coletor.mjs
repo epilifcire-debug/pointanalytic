@@ -316,7 +316,14 @@ async function pa(metodo, rota, corpo) {
 async function entrarPA() {
   if (!C.pa || !C.paLogin || !C.paSenha) throw new Error("Defina PA_URL, PA_LOGIN e PA_SENHA no .env para enviar ao Point Analytics.");
   const r = await pa("POST", "/api/entrar", { login: C.paLogin, senha: C.paSenha });
-  if (r.status !== 200) throw new Error(`Login no Point Analytics falhou: ${r.dados.erro ?? r.status}`);
+  if (r.status !== 200) {
+    // mostra o que foi lido do .env sem revelar a senha: o erro mais comum é a senha cortada no "#" ou com aspas/espaço
+    const s = C.paSenha;
+    log(`Lido do .env → PA_URL=${C.pa} · PA_LOGIN="${C.paLogin}" · PA_SENHA com ${s.length} caracteres` +
+      (/^["'`]|["'`]$/.test(s) ? " · começa ou termina com aspas" : "") + (s !== s.trim() ? " · tem espaço no começo/fim" : ""));
+    log('Se a senha tem # ou espaço, escreva entre aspas no .env: PA_SENHA="sua#senha"');
+    throw new Error(`Login no Point Analytics falhou: ${r.dados.erro ?? r.status}`);
+  }
   log("Login no Point Analytics OK");
 }
 
