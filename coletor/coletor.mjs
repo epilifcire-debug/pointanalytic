@@ -95,14 +95,21 @@ async function login(page) {
   log("Login OK");
 }
 
-// Período global do topo do admin (dtIni/dtFim) + Filtrar. Sem isso o relatório sai com o período padrão.
+// Período do topo do admin (campos "De"/"à" + Filtrar), aplicado na própria página do relatório.
+// A raiz do admin sempre mostra o login, por isso não voltamos para ela.
 async function aplicarPeriodo(page, iso) {
   const d = br(iso);
-  await page.goto(C.url, { waitUntil: "networkidle2", timeout: 60000 });
-  if (await page.$("input[type=password]")) { await login(page); await page.goto(C.url, { waitUntil: "networkidle2", timeout: 60000 }); }
+  const url = C.url + URL_SELECAO;
+  await page.goto(url, { waitUntil: "networkidle2", timeout: 60000 });
+  if (await page.$("input[type=password]")) { await login(page); await page.goto(url, { waitUntil: "networkidle2", timeout: 60000 }); }
   const ok = await page.evaluate((valor) => {
-    const ini = document.querySelector('input[name="dtIni"], input#dtIni');
-    const fim = document.querySelector('input[name="dtFim"], input#dtFim');
+    let ini = document.querySelector('input[name="dtIni"], input#dtIni');
+    let fim = document.querySelector('input[name="dtFim"], input#dtFim');
+    if (!ini || !fim) {
+      // Sem nome conhecido: os dois primeiros campos com data dd/mm/aaaa (De, à).
+      const datas = [...document.querySelectorAll("input")].filter((i) => /^\d{2}\/\d{2}\/\d{4}$/.test(i.value.trim()));
+      [ini, fim] = datas;
+    }
     if (!ini || !fim) return false;
     for (const el of [ini, fim]) {
       el.removeAttribute("readonly");
@@ -112,7 +119,7 @@ async function aplicarPeriodo(page, iso) {
     }
     return ini.value === valor && fim.value === valor;
   }, d);
-  if (!ok) { await dump(page, "erro-periodo"); throw new Error('Não achei ou não consegui preencher os campos de data "dtIni"/"dtFim" (veja logs/erro-periodo.png).'); }
+  if (!ok) { await dump(page, "erro-periodo"); throw new Error('Não achei ou não consegui preencher os campos de data "De"/"à" (veja logs/erro-periodo.png).'); }
   await Promise.all([
     page.waitForNavigation({ waitUntil: "networkidle2", timeout: 30000 }).catch(() => {}),
     clicarPorTexto(page, "filtrar", { escopo: "button,input[type=submit],input[type=button],a", exato: true }).then((c) => { if (!c) throw new Error('Botão "Filtrar" não encontrado.'); }),

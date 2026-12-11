@@ -1,5 +1,5 @@
 // Admin de mentira (telas do Point do Ingresso reproduzidas a partir dos prints e do lote-monitor), só para teste.
-// Tem: login com ano, filtro de período no topo (dtIni/dtFim + Filtrar), seleção de eventos com busca, paginação e
+// Tem: login com ano (a raiz sempre mostra o login), filtro de período no topo (De/à + Filtrar, sem id), seleção de eventos com busca, paginação e
 // chave de cortesia, e o relatório com as três seções (eventos, vendas por usuário e consolidado).
 import http from "node:http";
 import eventosCfg from "../eventos.json" with { type: "json" };
@@ -16,8 +16,8 @@ export function criar({ diaSemVendas = null } = {}) {
   const corpo = (req) => new Promise((ok) => { let b = ""; req.on("data", (d) => (b += d)); req.on("end", () => ok(b)); });
   const html = (res, h, code = 200, extra = {}) => { res.writeHead(code, { "Content-Type": "text/html; charset=utf-8", ...extra }); res.end(h); };
   const topo = (s) => `<nav class="navbar"><a>Point do Ingresso Admin</a>
-    <form method="post" action="/Home/Filtrar"><input id="dtIni" name="dtIni" value="${s.periodo[0]}" readonly>
-    <span>à</span><input id="dtFim" name="dtFim" value="${s.periodo[1]}" readonly><button type="submit">Filtrar</button></form></nav>
+    <form method="post" action="/Home/Filtrar"><input name="De" value="${s.periodo[0]}" readonly>
+    <span>à</span><input name="Ate" value="${s.periodo[1]}" readonly><button type="submit">Filtrar</button></form></nav>
     <ul class="sidebar"><li><a href="/">Resumo</a></li><li><a href="#">Vendas</a></li></ul>`;
 
   // vendas determinísticas pelo dia e pelo evento; total financeiro = total dos eventos
@@ -89,22 +89,22 @@ export function criar({ diaSemVendas = null } = {}) {
       const b = new URLSearchParams(await corpo(req));
       if (b.get("usuario") === "eric" && b.get("senha") === "segredo" && b.get("ano") === "2026") {
         const id = `s${++st.logins}`; st.sessoes.set(id, { periodo: ["01/12/2026", "11/12/2026"] });
-        return html(res, "", 302, { Location: "/", "Set-Cookie": `sid=${id}; Path=/; HttpOnly` });
+        return html(res, "", 302, { Location: "/Home/Index", "Set-Cookie": `sid=${id}; Path=/; HttpOnly` });
       }
       return html(res, "", 302, { Location: "/" });
     }
     const s = sessao(req);
-    if (!s) {
-      if (url !== "/") return html(res, "", 302, { Location: "/" });
+    if (!s && url !== "/") return html(res, "", 302, { Location: "/" });
+    if (url === "/") {
       return html(res, `<html><body><h3>LOG IN</h3><form method="post" action="/login"><input type="text" name="usuario"><input type="password" name="senha">
         <select name="ano"><option>2025</option><option selected>2026</option></select><button type="submit">ENTRAR</button></form></body></html>`);
     }
-    if (url === "/") return html(res, `<html><body>${topo(s)}<h1>RESUMO</h1></body></html>`);
+    if (url === "/Home/Index") return html(res, `<html><body>${topo(s)}<h1>RESUMO</h1></body></html>`);
     if (url === "/Home/Filtrar" && req.method === "POST") {
       const b = new URLSearchParams(await corpo(req));
-      if (!b.get("dtIni") || !b.get("dtFim")) return html(res, "<h1>Server Error in '/' Application.</h1>", 500);
-      s.periodo = [b.get("dtIni"), b.get("dtFim")];
-      return html(res, "", 302, { Location: "/" });
+      if (!b.get("De") || !b.get("Ate")) return html(res, "<h1>Server Error in '/' Application.</h1>", 500);
+      s.periodo = [b.get("De"), b.get("Ate")];
+      return html(res, "", 302, { Location: "/Reports/VendasEventosDetalhados/" });
     }
     if (url === "/Reports/VendasEventosDetalhados/") return html(res, selecao(s));
     if (url === "/Reports/GerarRelatorioEventosDetalhados" && req.method === "POST") {
