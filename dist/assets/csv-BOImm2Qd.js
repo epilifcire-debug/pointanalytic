@@ -1,0 +1,2 @@
+function e(e,t,n){let r=e=>{let t=e==null?``:typeof e==`number`?e.toLocaleString(`pt-BR`,{useGrouping:!1,maximumFractionDigits:2}):e;return/[";\n]/.test(t)?`"${t.replace(/"/g,`""`)}"`:t},i=`﻿`+[t,...n].map(e=>e.map(r).join(`;`)).join(`\r
+`),a=document.createElement(`a`);a.href=URL.createObjectURL(new Blob([i],{type:`text/csv;charset=utf-8`})),a.download=`${e}.csv`,a.click(),setTimeout(()=>URL.revokeObjectURL(a.href),1e3)}export{e as t};

@@ -1,0 +1,6 @@
+DISPLAY_NAME=Point Analytics
+DESCRIPTION=Point Analytics - vendas e fechamento do Point do Ingresso (PWA)
+MAIN=server.mjs
+MEMORY=512
+VERSION=LATEST
+SUBDOMAIN=pointanalytic

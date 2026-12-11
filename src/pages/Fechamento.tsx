@@ -1,0 +1,169 @@
+import { useState } from "react";
+import { Link } from "react-router-dom";
+import { AlertTriangle, CheckCircle2, Download, Lock, Unlock } from "lucide-react";
+import { api } from "@api";
+import { pode, useMe } from "../lib/session";
+import { FORMAS, montar, somarFormas, useDiaOperacao, useFechamento } from "../lib/fechamento";
+import { centavos, soma } from "../lib/calc";
+import { baixarCsv } from "../lib/csv";
+import { brl, dataBR, dataHoraBR, mensagemErro } from "../lib/format";
+import { OPERACOES } from "../lib/types";
+import { Btn, Confirm, ErrorBox, useToast } from "../components/ui";
+import { Cabecalho, Carregando } from "../components/Blocos";
+
+export function SeletorDia({ data, op, set }: ReturnType<typeof useDiaOperacao>) {
+  return (
+    <div className="filtros filtros-dia">
+      <label className="f-campo"><span>Dia</span><input type="date" value={data} onChange={(e) => e.target.value && set({ data: e.target.value })} /></label>
+      <div className="segmentado" role="radiogroup" aria-label="Operação">
+        {OPERACOES.map((o) => (
+          <button key={o.id} type="button" role="radio" aria-checked={op === o.id} className={op === o.id ? "on" : ""} onClick={() => set({ op: o.id })}>{o.nome}</button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+export default function Fechamento() {
+  const me = useMe();
+  const toast = useToast();
+  const dia = useDiaOperacao();
+  const { d, erro, recarregar } = useFechamento(dia.data, dia.op);
+  const [confirmar, setConfirmar] = useState<"fechar" | "reabrir" | null>(null);
+  const nomeOp = OPERACOES.find((o) => o.id === dia.op)!.nome;
+
+  const corpo = () => {
+    if (erro) return <ErrorBox msg={erro} onRetry={() => recarregar()} />;
+    if (!d) return <Carregando rotulo="Carregando fechamento…" linhas={8} />;
+    if (!d.pag.length) return (
+      <div className="card empty"><h3>Sem dados financeiros para {dataBR(dia.data)} ({nomeOp})</h3>
+        <p>Importe o relatório diário desta operação para montar o fechamento.</p>
+        {pode.financeiro(me.papel) && <Link className="btn btn-primary" to="/importar">Importar relatório</Link>}</div>
+    );
+
+    const f = montar(d.pag, d.vendedores);
+    const cols = FORMAS.filter((x) => x.id !== "OUTROS" || f.totais.OUTROS);
+    const fechado = d.closing?.status === "fechado";
+    const conferidos = new Map(d.checks.filter((c) => c.checked).map((c) => [c.seller_id, c]));
+    const dif = f.total - d.eventTotal;
+    const confere = centavos(dif) === 0;
+    const somaFormas = soma(cols.map((c) => f.totais[c.id]));
+    const consolidadoPdf = d.importacao?.total_amount ?? null;
+    const avisos = d.importacao?.parse_warnings ?? [];
+    const grupos = d.grupos.map((g) => ({ g, ls: f.classificados.filter((l) => l.grupo === g.code).sort((a, b) => b.total - a.total) })).filter((x) => x.ls.length);
+
+    const exportar = () => baixarCsv(`fechamento-${dia.op.toLowerCase()}-${dia.data}`, ["Grupo", "Vendedor / canal", ...cols.map((c) => c.nome), "Total", "Conferido por"],
+      [...grupos.flatMap(({ g, ls }) => ls.map((l) => [g.name, l.nome, ...cols.map((c) => l.valores[c.id]), l.total, l.id ? conferidos.get(l.id)?.checked_by_nome ?? "" : ""])),
+        ...f.naoClassificados.map((l) => ["Não classificado", l.nome, ...cols.map((c) => l.valores[c.id]), l.total, ""]),
+        ["", "TOTAL DO DIA", ...cols.map((c) => f.totais[c.id]), f.total, ""]]);
+
+    return (
+      <>
+        <section className="total-topo">
+          <div><span>Total do dia · {nomeOp}</span><strong className="num">{brl(f.total)}</strong></div>
+          <span className={`status ${confere ? "ok" : "erro"}`}>{confere ? <CheckCircle2 size={16} /> : <AlertTriangle size={16} />}
+            {confere ? "Fechamento confere" : `Divergência de ${brl(dif)}`}</span>
+          <span className="status neutro">{fechado ? <Lock size={16} /> : <Unlock size={16} />}
+            {fechado ? `Fechado em ${dataHoraBR(d.closing!.closed_at)}` : `${conferidos.size} conferido(s)`}</span>
+          <div className="page-acoes">
+            <button className="btn" onClick={exportar}><Download size={16} /> CSV</button>
+            {!fechado && <Btn className="btn btn-primary" onClick={() => setConfirmar("fechar")}><Lock size={16} /> Fechar dia</Btn>}
+            {fechado && pode.reabrir(me.papel) && <Btn className="btn" onClick={() => setConfirmar("reabrir")}><Unlock size={16} /> Reabrir</Btn>}
+          </div>
+        </section>
+
+        <section className="card">
+          <h2>Valores por vendedor</h2>
+          <div className="tabela-wrap"><table className="tabela fechamento">
+            <thead><tr><th>Vendedor / canal</th>{cols.map((c) => <th key={c.id} className="r">{c.nome}</th>)}<th className="r">Total</th><th><span className="sr-only">Conferido</span></th></tr></thead>
+            {grupos.map(({ g, ls }) => {
+              const sub = somarFormas(ls);
+              return (
+                <tbody key={g.code}>
+                  <tr className="grupo"><th colSpan={cols.length + 3} scope="colgroup">{g.name}</th></tr>
+                  {ls.map((l) => {
+                    const c = l.id ? conferidos.get(l.id) : undefined;
+                    return (
+                      <tr key={l.id ?? l.nome} className={l.semMovimento ? "sem-mov" : ""}>
+                        <td>{l.nome}{l.brutos.some((b) => b.trim().toUpperCase() !== l.nome.toUpperCase()) && <small className="bruto"> {l.brutos.join(", ")}</small>}</td>
+                        {l.semMovimento ? <td colSpan={cols.length + 1} className="r muted">Sem movimento</td>
+                          : <>{cols.map((x) => <td key={x.id} className="r num">{l.valores[x.id] ? brl(l.valores[x.id]) : "—"}</td>)}<td className="r num b">{brl(l.total)}</td></>}
+                        <td className="chk">{c && <span title={`Conferido por ${c.checked_by_nome ?? "—"} em ${dataHoraBR(c.checked_at)}`}><CheckCircle2 size={18} aria-label="Conferido" /></span>}</td>
+                      </tr>
+                    );
+                  })}
+                  <tr className="subtotal"><td>Subtotal {g.name}</td>{cols.map((x) => <td key={x.id} className="r num">{brl(sub[x.id])}</td>)}<td className="r num">{brl(soma(ls.map((l) => l.total)))}</td><td /></tr>
+                </tbody>
+              );
+            })}
+            {f.naoClassificados.length > 0 && (
+              <tbody>
+                <tr className="grupo alerta"><th colSpan={cols.length + 3} scope="colgroup">Nomes ainda não classificados</th></tr>
+                {f.naoClassificados.map((l) => (
+                  <tr key={l.nome}><td>{l.nome}</td>{cols.map((x) => <td key={x.id} className="r num">{l.valores[x.id] ? brl(l.valores[x.id]) : "—"}</td>)}<td className="r num b">{brl(l.total)}</td><td /></tr>
+                ))}
+              </tbody>
+            )}
+          </table></div>
+          {f.naoClassificados.length > 0 && <p className="nota"><AlertTriangle size={16} /><span>{f.naoClassificados.length} nome(s) novo(s) no relatório. {pode.vendedores(me.papel)
+            ? <Link to="/admin/vendedores">Classificar em Vendedores</Link> : "Peça ao Admin Master ou RH para classificar."} O valor já entra no total.</span></p>}
+        </section>
+
+        <section className="ticket formas" aria-label="Total por forma de pagamento">
+          {cols.map((c, i) => (
+            <div key={c.id} className="forma-wrap">
+              {i > 0 && <div className="picote v" aria-hidden />}
+              <div className="kpi"><span>{c.nome}</span><strong className="num">{brl(f.totais[c.id])}</strong></div>
+            </div>
+          ))}
+          <div className="forma-wrap"><div className="picote v" aria-hidden /><div className="kpi total"><span>Total geral</span><strong className="num">{brl(f.total)}</strong></div></div>
+        </section>
+
+        <div className="grid-2">
+          <section className="card">
+            <h2>Comparações</h2>
+            <dl className="comparacao">
+              <div><dt>Total dos eventos</dt><dd className="num">{brl(d.eventTotal)}</dd></div>
+              <div><dt>Total financeiro</dt><dd className="num">{brl(f.total)}</dd></div>
+              <div className={confere ? "ok" : "erro"}><dt>Diferença (financeiro − eventos)</dt><dd className="num">{brl(dif)}</dd></div>
+            </dl>
+            <p className={`veredito ${confere ? "ok" : "erro"}`}>{confere ? "FECHAMENTO CONFERE" : "DIVERGÊNCIA ENCONTRADA"}</p>
+          </section>
+          <section className="card">
+            <h2>Validação</h2>
+            <ul className="validacao">
+              <li className={centavos(somaFormas) === centavos(f.total) ? "ok" : "erro"}>Formas de pagamento somam o total geral ({brl(somaFormas)}).</li>
+              {consolidadoPdf != null && <li className={centavos(consolidadoPdf) === centavos(f.total) ? "ok" : "erro"}>Consolidado do PDF: {brl(consolidadoPdf)}.</li>}
+              <li className={avisos.length ? "erro" : "ok"}>{avisos.length ? `${avisos.length} subtotal(is) do PDF não bateram na leitura:` : "Todos os subtotais do PDF bateram na leitura."}
+                {avisos.length > 0 && <ul>{avisos.map((a) => <li key={a}>{a}</li>)}</ul>}</li>
+              {f.naoMapeadas.length > 0 && <li className="erro">Forma de pagamento desconhecida: {f.naoMapeadas.join(", ")}. O valor foi mantido em "Não informada".</li>}
+              <li className={f.naoClassificados.length ? "aviso" : "ok"}>{f.naoClassificados.length ? `${f.naoClassificados.length} nome(s) sem classificação.` : "Todos os vendedores reconhecidos."}</li>
+            </ul>
+          </section>
+        </div>
+
+        {confirmar && <Confirm
+          title={confirmar === "fechar" ? `Fechar ${dataBR(dia.data)} (${nomeOp})?` : `Reabrir ${dataBR(dia.data)} (${nomeOp})?`}
+          text={confirmar === "fechar"
+            ? `Os totais são recalculados pelo banco e o dia fica travado para conferência. ${confere ? "O fechamento confere." : `Há divergência de ${brl(dif)}; ela fica registrada.`}`
+            : "O dia volta a aceitar conferência. Os totais serão recalculados no próximo fechamento."}
+          action={confirmar === "fechar" ? "Fechar dia" : "Reabrir dia"}
+          onClose={() => setConfirmar(null)}
+          onConfirm={async () => {
+            try {
+              await (confirmar === "fechar" ? api.fecharDia(dia.data, dia.op) : api.reabrirDia(dia.data, dia.op));
+              toast(confirmar === "fechar" ? "Dia fechado." : "Dia reaberto."); await recarregar(true);
+            } catch (e) { toast(mensagemErro(e), "error"); }
+          }} />}
+      </>
+    );
+  };
+
+  return (
+    <>
+      <Cabecalho titulo="Fechamento do dia" texto="Vendedores e formas de pagamento primeiro; comparação com os eventos no fim." />
+      <SeletorDia {...dia} />
+      {corpo()}
+    </>
+  );
+}
