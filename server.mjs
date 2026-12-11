@@ -3,12 +3,14 @@ import { createServer } from "node:http";
 import { readFile, stat } from "node:fs/promises";
 import { extname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
+import { readFileSync } from "node:fs";
 import { migrar, pool } from "./server/db.mjs";
 import { garantirMaster } from "./server/auth.mjs";
 import { api } from "./server/api.mjs";
 
 const DIST = fileURLToPath(new URL("./dist", import.meta.url));
 const PORT = Number(process.env.PORT) || 80;
+const VERSAO = JSON.parse(readFileSync(new URL("./package.json", import.meta.url), "utf8")).version;
 const TYPES = {
   ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css",
   ".png": "image/png", ".svg": "image/svg+xml", ".json": "application/json",
@@ -47,4 +49,4 @@ createServer(async (req, res) => {
     if (!res.headersSent) res.writeHead(500, SEC);
     res.end("Erro interno");
   }
-}).listen(PORT, () => console.log(`Point Analytics v${process.env.npm_package_version ?? ""} na porta ${PORT}`));
+}).listen(PORT, () => console.log(`Point Analytics v${VERSAO} na porta ${PORT}`));
