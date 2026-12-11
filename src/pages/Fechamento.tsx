@@ -110,13 +110,8 @@ export default function Fechamento() {
         </section>
 
         <section className="ticket formas" aria-label="Total por forma de pagamento">
-          {cols.map((c, i) => (
-            <div key={c.id} className="forma-wrap">
-              {i > 0 && <div className="picote v" aria-hidden />}
-              <div className="kpi"><span>{c.nome}</span><strong className="num">{brl(f.totais[c.id])}</strong></div>
-            </div>
-          ))}
-          <div className="forma-wrap"><div className="picote v" aria-hidden /><div className="kpi total"><span>Total geral</span><strong className="num">{brl(f.total)}</strong></div></div>
+          {cols.map((c) => <div key={c.id} className="kpi"><span>{c.nome}</span><strong className="num">{brl(f.totais[c.id])}</strong></div>)}
+          <div className="kpi total"><span>Total geral</span><strong className="num">{brl(f.total)}</strong></div>
         </section>
 
         <div className="grid-2">

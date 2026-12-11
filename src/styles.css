@@ -71,7 +71,8 @@ button, input, select { font: inherit; color: inherit; }
 .user-txt b { display: block; font-size: 15px; font-weight: 500; text-align: right; }
 .user-txt small { display: block; font-size: 13px; color: var(--muted); text-align: right; }
 .avatar { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; background: var(--surface-2); border: 1px solid var(--line-2); font-size: 14px; font-weight: 600; }
-.content { padding: 24px 28px 48px; max-width: 1320px; width: 100%; }
+.content { padding: 24px 28px 48px; max-width: 1320px; width: 100%; container-type: inline-size; }
+
 .bottom-nav { display: none; }
 
 /* ---------- cabeçalho de página e filtros ---------- */
@@ -124,15 +125,24 @@ button, input, select { font: inherit; color: inherit; }
 .kpis { display: flex; overflow: hidden; }
 .kpi { flex: 1; min-width: 0; padding: 16px 20px; display: flex; flex-direction: column; gap: 2px; }
 .kpi span { font-size: 14px; color: var(--muted); }
-.kpi strong { font: 600 clamp(22px, 2.3vw, 30px)/1.15 var(--f-tit); overflow-wrap: anywhere; }
-.kpis .kpi:first-child { flex: 1.3; }
-.kpi .kpi-nome { font-size: 21px; line-height: 1.2; overflow-wrap: anywhere; }
+.kpi strong { font: 600 clamp(22px, 2.6cqi, 30px)/1.15 var(--f-tit); white-space: nowrap; }
+.kpis .kpi:first-child { flex: 1.4; }
+.kpi .kpi-nome { font-size: 21px; line-height: 1.2; white-space: normal; overflow-wrap: anywhere; }
 .kpi small { font-size: 13px; color: var(--muted); }
-.formas { display: flex; overflow: hidden; }
-.forma-wrap { display: flex; flex: 1 1 0; min-width: 0; }
-.formas .kpi strong { font-size: clamp(19px, 1.8vw, 24px); }
+/* formas de pagamento: grade que quebra sozinha; divisórias tracejadas (a borda de fora some no overflow) */
+.formas { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); overflow: hidden; }
+.formas .kpi { border-right: 1px dashed var(--line-2); border-bottom: 1px dashed var(--line-2); margin: 0 -1px -1px 0; }
+.formas .kpi strong { font-size: 23px; }
 .kpi.total strong { color: var(--accent); }
-
+/* faixa de KPIs: quando a área útil estreita, vira 2 colunas (total e evento ocupam a linha toda) */
+@container (max-width: 860px) {
+  .kpis { flex-wrap: wrap; }
+  .kpis .picote.v { display: none; }
+  .kpis .kpi { flex: 1 1 50%; border-bottom: 1px dashed var(--line-2); }
+  .kpis .kpi:first-child, .kpis .kpi:last-child { flex-basis: 100%; }
+  .kpis .kpi:last-child { border-bottom: 0; }
+  .kpi strong { font-size: 26px; }
+}
 /* ---------- gráficos simples ---------- */
 .barras { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
 .barras li { display: grid; grid-template-columns: 1fr auto; grid-template-areas: "n v" "t t" "m m"; gap: 4px 12px; align-items: center; }
@@ -329,17 +339,9 @@ button, input, select { font: inherit; color: inherit; }
   .bottom-nav { display: flex; position: fixed; left: 0; right: 0; bottom: 0; z-index: 40; background: var(--surface); border-top: 1px solid var(--line-2); padding-bottom: env(safe-area-inset-bottom); }
   .bottom-nav a, .bottom-nav button { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 60px; font-size: 12px; color: var(--muted); text-decoration: none; border: 0; background: none; cursor: pointer; }
   .bottom-nav a.active { color: var(--accent); }
-  .kpis { flex-wrap: wrap; }
-  .kpis .kpi { flex: 1 1 50%; border-bottom: 1px dashed var(--line-2); }
-  .kpis .kpi:first-child, .kpis .kpi:last-child { flex-basis: 100%; }
-  .kpis .kpi:last-child { border-bottom: 0; }
-  .formas { display: grid; grid-template-columns: 1fr 1fr; }
   .conf-acoes .btn-primary { order: -1; flex-basis: 100%; }
   .conf-acoes .btn:not(.btn-primary) { flex: 1; }
   .col:nth-child(even) small { visibility: hidden; }
-  .kpis .picote.v, .formas .picote.v { display: none; }
-  .forma-wrap { border-bottom: 1px dashed var(--line-2); }
-  .kpi strong { font-size: 26px; }
   h1 { font-size: 26px; }
   .total-topo strong { font-size: 32px; }
   .total-topo .page-acoes { margin-left: 0; width: 100%; }

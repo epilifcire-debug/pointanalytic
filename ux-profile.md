@@ -44,4 +44,4 @@
 - Ícones: Lucide.
 
 ## Validação
-- Screenshots 375px e 1280px conferidos em 11/12/2026 (dashboard, fechamento, conferência, vendedores, 404, login). Aprovação do Eric: pendente.
+- Screenshots 375, 720, 900, 1024, 1280 e 1440px conferidos em 11/12/2026 (valores na casa dos milhões cabem) (dashboard, fechamento, conferência, vendedores, 404, login). Aprovação do Eric: pendente.
