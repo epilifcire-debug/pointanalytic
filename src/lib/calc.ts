@@ -15,9 +15,8 @@ export const centavos = (n: number) => Math.round(n * 100);
 /** Número do lote ("1° LOTE ...", "2º LOTE ...") ou null quando não é numerado (promocional, extra...). */
 export const numeroDoLote = (nome: string) => { const m = /^\s*(\d+)\s*[°ºª]?\s*LOTE/i.exec(nome); return m ? Number(m[1]) : null; };
 
-/** Mantém os lotes sem número onde estão e põe os numerados em ordem (1º, 2º, 3º...) nas posições deles. */
+/** Ordem em que os lotes saem: promocional primeiro, depois 1º, 2º, 3º...; outros lotes sem número no fim. */
 export function ordenarLotes<T extends { lote: string }>(ls: T[]): T[] {
-  const numerados = ls.filter((l) => numeroDoLote(l.lote) != null).sort((a, b) => numeroDoLote(a.lote)! - numeroDoLote(b.lote)!);
-  let i = 0;
-  return ls.map((l) => (numeroDoLote(l.lote) != null ? numerados[i++] : l));
+  const ordem = (l: T) => /PROMOCIONAL/i.test(l.lote) ? -1 : numeroDoLote(l.lote) ?? Infinity;
+  return [...ls].sort((a, b) => ordem(a) - ordem(b)); // sort estável: empates mantêm a ordem por valor
 }
