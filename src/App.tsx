@@ -51,7 +51,7 @@ export function App() {
       {!api.modoDemo && <UpdatePrompt />}
       {estado === "erro" && (!navigator.onLine ? <ErrorScreen kind="offline" />
         : <div style={{ padding: 24 }}><ErrorBox msg={erro} onRetry={carregar} /></div>)}
-      {estado === "fora" && <Login aviso={erro} />}
+      {estado === "fora" && <Login aviso={erro} aoEntrar={carregar} />}
       {estado === "dentro" && me && (
         <MeCtx.Provider value={me}>
           <Router>

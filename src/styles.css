@@ -314,6 +314,9 @@ button, input, select { font: inherit; color: inherit; }
 .lead { color: var(--muted); margin: 6px 0 22px; }
 .login-err { padding: 10px 12px; border-radius: 8px; background: rgba(255, 122, 122, 0.1); color: var(--err); margin-bottom: 14px; font-size: 15px; }
 .login-foot { color: var(--muted); font-size: 14px; margin: 16px 0 0; }
+.login-card { position: relative; overflow: hidden; border-radius: var(--r) var(--r) 0 0; --transicao: #13243b; --transicao-borda: var(--accent); }
+.login-link { background: none; border: 0; padding: 0; min-height: 44px; color: var(--accent); font: inherit; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+.login-link:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
 .ticket-canhoto { display: flex; justify-content: space-between; align-items: center; padding: 14px 28px 16px; color: var(--muted); font-size: 13px; }
 .ticket-canhoto a { color: var(--muted); text-decoration: none; }
 .ticket-canhoto a:hover { color: var(--accent); }

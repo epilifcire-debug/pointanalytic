@@ -97,7 +97,7 @@ const chave = (d: string, o: string) => `${d}|${o}`;
 
 export const api: Api = {
   modoDemo: true,
-  async entrar() { logado = true; ouvintes.forEach((f) => f(true)); },
+  async entrar() { logado = true; },
   async sair() { logado = false; ouvintes.forEach((f) => f(false)); },
   async sessaoAtiva() { return logado; },
   aoMudarSessao(cb) { ouvintes.push(cb); return () => ouvintes.splice(ouvintes.indexOf(cb), 1); },

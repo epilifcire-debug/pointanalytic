@@ -37,7 +37,7 @@ function base64(buf: ArrayBuffer) {
 export const api: Api = {
   modoDemo: false,
 
-  async entrar(login, senha) { await post("/api/entrar", { login, senha }); avisar(true); },
+  async entrar(login, senha) { await post("/api/entrar", { login, senha }); }, // quem chama abre o painel (depois da transição)
   async sair() { await post("/api/sair").catch(() => {}); avisar(false); },
   async sessaoAtiva() {
     try { await get("/api/me"); return true; } catch (e) { if ((e as { status?: number }).status === 401) return false; throw e; }
