@@ -34,7 +34,9 @@ createServer(async (req, res) => {
       res.writeHead(200, SEC); return res.end("ok");
     }
     if (url.pathname.startsWith("/api/")) return api(req, res, url, SEC);
-    let path = normalize(join(DIST, decodeURIComponent(url.pathname)));
+    let caminho;
+    try { caminho = decodeURIComponent(url.pathname); } catch { res.writeHead(400, SEC); return res.end("Endereço inválido"); }
+    let path = normalize(join(DIST, caminho));
     if (!path.startsWith(DIST)) { res.writeHead(400, SEC); return res.end(); }
     let isFile = false;
     try { isFile = (await stat(path)).isFile(); } catch {}

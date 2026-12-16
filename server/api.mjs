@@ -1,6 +1,6 @@
 // API do Point Analytics. Toda rota exige sessão; o papel decide o que cada um pode fazer.
 import { q, tx } from "./db.mjs";
-import { cookie, entrar, gerarHash, sair, usuarioDaSessao } from "./auth.mjs";
+import { cookie, encerrarOutrasSessoes, entrar, gerarHash, sair, usuarioDaSessao } from "./auth.mjs";
 
 const PAPEIS = ["master", "financeiro", "rh", "leitura"];
 const OPS = ["PRECAJU", "SHOWS"];
@@ -33,7 +33,11 @@ async function json(req, limite = 1_000_000) {
   const b = await lerCorpo(req, limite);
   try { return JSON.parse(b.toString() || "{}"); } catch { throw new Erro(400, "Dados inválidos."); }
 }
-const ip = (req) => String(req.headers["x-forwarded-for"] || req.socket.remoteAddress || "").split(",")[0].trim();
+// IP de quem pediu: o último item do X-Forwarded-For é o que o proxy da Shard acrescentou
+// (os primeiros podem ser inventados por quem faz o pedido).
+// Chave de origem para o limite de tentativas: a cadeia inteira do X-Forwarded-For (não só o 1º item, que o
+// cliente pode inventar). Quem trocar o cabeçalho só escapa da trava por origem; a trava por login continua valendo.
+const ip = (req) => (String(req.headers["x-forwarded-for"] || "").replace(/\s+/g, "") || String(req.socket.remoteAddress || "?")).slice(0, 200);
 
 // ---------- rotas ----------
 const rotas = {
@@ -50,6 +54,7 @@ const rotas = {
     const { senha } = await json(req);
     if (String(senha ?? "").length < 8) throw new Erro(400, "A senha precisa ter pelo menos 8 caracteres.");
     await q(`UPDATE ${S}.usuarios SET senha_hash = $1 WHERE id = $2`, [gerarHash(senha), u.id]);
+    await encerrarOutrasSessoes(req, u.id);
     return { ok: true };
   },
 
@@ -246,7 +251,7 @@ export async function api(req, res, url, cabecalhos) {
     if (e instanceof Erro) return enviar(e.status, { erro: e.message });
     if (e?.code === "P0001") return enviar(400, { erro: e.message });
     if (e?.code === "23505") return enviar(409, { erro: MENSAGENS_UNICAS[e.constraint] ?? "Registro duplicado." });
-    if (e?.code === "23503" || e?.code === "23514" || e?.code === "22P02") return enviar(400, { erro: "Dados inválidos para esta operação." });
+    if (e?.code === "23502" || e?.code === "23503" || e?.code === "23514" || e?.code === "22P02" || e?.code === "22007" || e?.code === "22008") return enviar(400, { erro: "Dados inválidos para esta operação." });
     console.error(new Date().toISOString(), req.method, url.pathname, e);
     enviar(500, { erro: "Erro no servidor. Tente de novo; se continuar, avise o suporte." });
   }
