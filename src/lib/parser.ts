@@ -19,7 +19,7 @@ export type Relatorio = {
 const VALOR = String.raw`-?\d{1,3}(?:\.\d{3})*,\d{2}`;
 const RE = {
   periodo: /Per[ií]odo:?\s*(\d{2}\/\d{2}\/\d{4})\s*(?:à|a|até)\s*(\d{2}\/\d{2}\/\d{4})/i,
-  gerado: /^(\d{2}\/\d{2}\/\d{4}),?\s+(\d{2}:\d{2})/,
+  gerado: /^(\d{2}\/\d{2}\/(?:\d{4}|\d{2})),?\s+(\d{2}:\d{2})/, // impressão do navegador: 17/12/2026 ou 17/12/26
   ruido: /^(https?:\/\/|Relat[óo]rio$|\d+\s*\/\s*\d+$)/i,
   secVendas: /Vendas por Evento/i,
   secUsuarios: /Vendas por Usu[áa]rio/i,
@@ -38,7 +38,7 @@ const RE = {
 };
 
 export const num = (s: string) => Number(s.replace(/\./g, "").replace(",", "."));
-const iso = (br: string) => { const [d, m, a] = br.split("/"); return `${a}-${m}-${d}`; };
+const iso = (br: string) => { const [d, m, a] = br.split("/"); return `${a.length === 2 ? "20" + a : a}-${m}-${d}`; };
 const cent = (n: number) => Math.round(n * 100);
 const brl = (n: number) => n.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const semAcento = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toUpperCase();
@@ -137,5 +137,8 @@ export function parseRelatorio(texto: string): Relatorio {
   if (r.financial_total != null && cent(sp) !== cent(r.financial_total)) r.avisos.push(`Total Geral por usuário R$ ${brl(r.financial_total)}, somado R$ ${brl(sp)}.`);
   if (r.total_amount != null && cent(sc) !== cent(r.total_amount)) r.avisos.push(`Total Geral do consolidado R$ ${brl(r.total_amount)}, somado R$ ${brl(sc)}.`);
   if (!r.period_start) r.avisos.push("Não encontrei o período do relatório.");
+  // total que não foi lido não pode passar como "confere"
+  if (r.vendas.length && r.financial_total == null) r.avisos.push("Não encontrei o Total Geral de Vendas por Usuário: a lista de vendedores pode estar incompleta.");
+  if (r.vendas.length && r.total_amount == null) r.avisos.push("Não encontrei o Total Geral do Consolidado por Forma de Pagamento.");
   return r;
 }
