@@ -119,6 +119,9 @@ const rotas = {
     if (pdf.length > 20 * 1024 * 1024) throw new Erro(413, "O PDF passa de 20 MB.");
     const d = b.dados ?? {};
     op(d.operacao);
+    // app antigo em cache lia o PDF pela metade: sem os totais, não grava
+    if (d.vendas?.length && (d.financial_total == null || d.total_amount == null))
+      throw new Erro(400, "A leitura do PDF ficou incompleta (faltou o total dos vendedores ou das formas de pagamento). Atualize o app (recarregue a página) e importe de novo.");
     const { createHash } = await import("node:crypto");
     d.file_sha256 = createHash("sha256").update(pdf).digest("hex"); // o hash vale pelo arquivo recebido, não pelo informado
     d.file_size = pdf.length;
