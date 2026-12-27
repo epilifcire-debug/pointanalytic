@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { CheckCircle2, ChevronLeft, ChevronRight, Circle } from "lucide-react";
 import { api } from "@api";
-import { FORMAS, montar, useDiaOperacao, useFechamento } from "../lib/fechamento";
+import { FORMAS, montar, useDiaOperacao, useFechamento, usePorEvento } from "../lib/fechamento";
 import { brl, dataBR, dataHoraBR, mensagemErro } from "../lib/format";
 import { OPERACOES } from "../lib/types";
 import { Btn, ErrorBox, useToast } from "../components/ui";
@@ -13,6 +13,7 @@ export default function Financeiro() {
   const toast = useToast();
   const dia = useDiaOperacao();
   const { d, erro, recarregar } = useFechamento(dia.data, dia.op);
+  const { pe } = usePorEvento(dia.data, dia.op); // detalhe opcional: se falhar, a conferência segue sem ele
   const [i, setI] = useState(0);
   const [salvando, setSalvando] = useState(false);
   useEffect(() => setI(0), [dia.data, dia.op]);
@@ -59,6 +60,11 @@ export default function Financeiro() {
             ))}
             <div className="total"><dt>Total</dt><dd className="num">{brl(atual.total)}</dd></div>
           </dl>
+          {(() => {
+            const evs = (pe ?? []).filter((p) => (p.seller_id ?? `raw:${p.seller_name_raw.trim().toUpperCase()}`) === (atual.id ?? `raw:${atual.nome.trim().toUpperCase()}`));
+            const por = [...new Set(evs.map((p) => p.evento))].map((e) => [e, evs.filter((p) => p.evento === e).reduce((a, p) => a + p.valor, 0)] as const);
+            return por.length > 0 && <p className="muted">Por evento: {por.map(([e, v]) => `${e} ${brl(v)}`).join(" · ")}</p>;
+          })()}
           {ck && <p className="muted">Conferido por {ck.checked_by_nome ?? "—"} em {dataHoraBR(ck.checked_at)}.</p>}
           {fechado ? <p className="nota">Dia fechado. Para mudar a conferência, o Admin Master reabre no Fechamento.</p> : (
             <div className="conf-acoes">

@@ -12,10 +12,10 @@ const url = await admin.ouvir();
 const pasta = fs.mkdtempSync(path.join(os.tmpdir(), "coletor-"));
 Object.assign(process.env, { ADMIN_URL: url, ADMIN_USER: "eric", ADMIN_PASS: "segredo", ADMIN_YEAR: "2026", PASTA_RELATORIOS: pasta, PAUSA_ENTRE_DIAS_MS: "0" });
 const enviar = !!process.env.PA_URL;
-const { executar, caminhoPdf } = await import("../coletor.mjs");
+const { executar, caminhoPdf, caminhoPdfEvento } = await import("../coletor.mjs");
 const extra = enviar ? [] : ["--sem-envio"];
 
-let r = await executar(["historico", "2026-04-13", "2026-04-15", ...extra]);
+let r = await executar(["historico", "2026-04-13", "2026-04-15", "--sem-eventos", ...extra]);
 assert.deepEqual(r.erros, [], "não deveria ter erros");
 assert.equal(r.gerados, 6, "3 dias × 2 operações");
 for (const d of ["2026-04-13", "2026-04-14", "2026-04-15"]) for (const op of ["PRECAJU", "SHOWS"]) assert.ok(fs.existsSync(caminhoPdf(op, d)), `${op} ${d}`);
@@ -30,17 +30,34 @@ console.log("✔ coleta: 6 PDFs, sem cortesia, um dia cada, pasta por mês" + (e
 
 // rodar de novo não gera nem duplica
 const antes = admin.st.relatorios.length;
-r = await executar(["historico", "2026-04-13", "2026-04-15", ...extra]);
+r = await executar(["historico", "2026-04-13", "2026-04-15", "--sem-eventos", ...extra]);
 assert.equal(r.gerados, 0); assert.equal(r.existentes, 6); assert.equal(admin.st.relatorios.length, antes, "não abriu o admin de novo");
 if (enviar) assert.equal(r.jaImportados, 4);
 console.log("✔ segunda rodada: nada gerado de novo" + (enviar ? ", nada duplicado no app" : ""));
 
 // --forcar gera de novo; o app recusa o dia repetido (PDF diferente, mesmo dia)
 if (enviar) {
-  r = await executar(["historico", "2026-04-13", "2026-04-13", "--op=SHOWS", "--forcar"]);
+  r = await executar(["historico", "2026-04-13", "2026-04-13", "--op=SHOWS", "--forcar", "--sem-eventos"]);
   assert.equal(r.gerados, 1); assert.equal(r.jaImportados, 1); assert.deepEqual(r.erros, []);
   console.log("✔ --forcar: PDF novo do mesmo dia não duplica no app");
 }
+
+// relatório por evento: um por evento com venda, a partir do geral que já está na pasta
+const antesEv = admin.st.relatorios.length;
+const umDia = ["historico", "2026-04-13", "2026-04-13", "--op=SHOWS", ...extra];
+r = await executar(umDia);
+assert.deepEqual(r.erros, []);
+assert.equal(r.gerados, 0, "o geral já existia"); assert.equal(r.eventos.gerados, 3, "3 shows com venda");
+const novos = admin.st.relatorios.slice(antesEv);
+assert.ok(novos.length === 3 && novos.every((x) => x.ids.length === 1 && !x.cortesia), "um evento por relatório, sem cortesia");
+for (const ev of SHOWS) assert.ok(fs.existsSync(caminhoPdfEvento("SHOWS", "2026-04-13", ev)), ev);
+if (enviar) assert.equal(r.eventos.enviados, 3);
+r = await executar(umDia);
+assert.equal(r.eventos.gerados, 0); assert.equal(r.eventos.existentes, 3);
+if (enviar) assert.equal(r.eventos.jaImportados, 3);
+r = await executar(["historico", "2026-04-15", "2026-04-15", "--op=SHOWS", ...extra]);
+assert.equal(r.eventos.gerados, 0, "dia sem vendas não gera por evento");
+console.log("✔ por evento: 3 PDFs de um evento só, sem repetir na segunda rodada" + (enviar ? ", enviados uma vez" : ""));
 
 // evento que não existe no admin vira erro claro e não derruba os outros dias
 process.env.EVENTOS_JSON = "teste/eventos-errado.json";

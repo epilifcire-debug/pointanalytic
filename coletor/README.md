@@ -4,6 +4,7 @@ Faz o papel dos dois bots antigos num só: **coleta** o relatório do dia no Poi
 (Vendas → Múltiplos Eventos Detalhado, sem cortesias) e **envia** o PDF ao Point Analytics.
 
 - Uma coleta por dia e por operação (Pré-Caju e Shows), com os eventos de `eventos.json`.
+- Depois do relatório geral, um relatório **por evento** que teve venda no dia (o mesmo relatório com um evento só marcado). É ele que mostra quanto cada vendedor vendeu em cada evento. Arquivo: `relatorio-AAAA-MM-DD--nome-do-evento.pdf`, na mesma pasta do mês.
 - PDFs com texto em `relatorios/OPERACAO/AAAA/MM-mes/relatorio-AAAA-MM-DD.pdf`.
 - PDF que já existe não é gerado de novo; dia que já está no app não é duplicado; dia sem vendas é pulado.
 - Erro num dia não para os outros; prints do erro ficam em `logs/`.
@@ -32,7 +33,9 @@ Log em `logs\diario.log`. Para testar na hora: `Start-ScheduledTask -TaskName "P
 | `npm run historico -- 2026-09-08 2026-10-12` | um intervalo |
 | `npm run enviar -- 2026-04-13 2026-04-30` | só envia PDFs que já estão na pasta |
 
-Opções: `--op=PRECAJU` (ou `SHOWS`), `--sem-envio`, `--forcar` (gera de novo mesmo se o PDF existe).
+Opções: `--op=PRECAJU` (ou `SHOWS`), `--sem-envio`, `--forcar` (gera de novo mesmo se o PDF existe), `--sem-eventos` (só o geral).
+
+Para completar os relatórios por evento de dias que já foram coletados, rode o `historico` do período de novo: o geral que já está na pasta não é gerado outra vez, só os por evento que faltam.
 
 ## Teste automático
 `npm run teste` roda contra um admin falso (login, filtro de data, seleção, cortesia, relatório).

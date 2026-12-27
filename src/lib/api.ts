@@ -48,6 +48,7 @@ export const api: Api = {
 
   vendas: (ini, fim) => get(`/api/vendas?${qs({ ini, fim })}`),
   pagamentos: (data, op) => get(`/api/pagamentos?${qs({ data, op })}`),
+  pagamentosEventos: (data, op) => get(`/api/pagamentos-eventos?${qs({ data, op })}`),
   grupos: () => get("/api/grupos"),
   vendedores: () => get("/api/vendedores"),
   async salvarVendedor(v) { return (await post<{ id: string }>("/api/vendedores", v)).id; },

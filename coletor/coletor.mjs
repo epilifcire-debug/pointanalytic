@@ -7,7 +7,10 @@
 //   npm run historico -- 2026-04-13         → de 13/04/2026 até ontem
 //   npm run historico -- 2026-09-08 2026-10-12
 //   npm run enviar -- 2026-04-13 2026-04-30 → só envia PDFs que já estão na pasta
-// Opções: --op=PRECAJU (ou SHOWS) · --sem-envio · --forcar (gera de novo mesmo se o PDF já existe)
+// Opções: --op=PRECAJU (ou SHOWS) · --sem-envio · --forcar (gera de novo mesmo se o PDF já existe) · --sem-eventos
+//
+// Depois do relatório geral do dia, gera um relatório por evento que teve venda (o mesmo relatório com um evento só
+// marcado): é ele que diz quanto cada vendedor vendeu em cada evento. --sem-eventos pula essa parte.
 //
 // Login, chave de cortesia e seleção de eventos vêm do lote-monitor (já em produção no mesmo admin).
 import fs from "node:fs";
@@ -42,6 +45,9 @@ const br = (iso) => iso.split("-").reverse().join("/");
 const hojeSP = () => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date());
 const somaDias = (iso, n) => { const d = new Date(`${iso}T12:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 export const caminhoPdf = (op, iso) => { const [a, m] = iso.split("-"); return path.join(C.pasta, op, a, `${m}-${MESES[Number(m) - 1]}`, `relatorio-${iso}.pdf`); };
+// nome de arquivo seguro no Windows: "PRÉ-RÉVEILLON COM AMOR" → "pre-reveillon-com-amor"
+export const slug = (s) => norm(s).replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60) || "evento";
+export const caminhoPdfEvento = (op, iso, evento) => caminhoPdf(op, iso).replace(/\.pdf$/, `--${slug(evento)}.pdf`);
 
 // ---------------------------------------------------------------- navegador
 function acharNavegador() {
@@ -327,17 +333,24 @@ async function entrarPA() {
   log("Login no Point Analytics OK");
 }
 
-/** Lê o PDF, confere o dia e envia. Devolve "enviado", "ja-importado" ou "sem-vendas". */
-async function enviar(op, iso, arquivo) {
+async function lerPdf(arquivo, iso) {
   const buf = fs.readFileSync(arquivo);
   const texto = await textoDoPdf(buf);
   const rel = parseRelatorio(texto);
   if (rel.period_start !== iso || rel.period_end !== iso)
     throw new Error(`O PDF é de ${rel.period_start ?? "?"} a ${rel.period_end ?? "?"}, não do dia ${iso}. O filtro de data não pegou.`);
+  return { buf, texto, rel };
+}
+
+/** Lê o PDF, confere o dia e envia. Devolve "enviado", "ja-importado" ou "sem-vendas". evento = relatório de um evento só. */
+async function enviar(op, iso, arquivo, evento = null) {
+  const { buf, texto, rel } = await lerPdf(arquivo, iso);
   if (!rel.vendas.length && !rel.pagamentos.length) return "sem-vendas";
+  if (evento && rel.vendas.some((v) => norm(v.evento) !== norm(evento)))
+    throw new Error(`O relatório de ${evento} saiu com outro evento junto. Confira o nome em eventos.json.`);
   if (rel.avisos.length) log(`  ${rel.avisos.length} subtotal(is) não bateram; vai como divergência para conferir no app.`);
   const dados = {
-    file_name: path.basename(arquivo), operacao: op, raw_text: texto,
+    file_name: path.basename(arquivo), operacao: op, evento, raw_text: texto,
     ...Object.fromEntries(["period_start", "period_end", "report_generated_at", "total_quantity", "event_total", "financial_total",
       "total_amount", "vendas", "pagamentos", "consolidado", "avisos"].map((k) => [k, rel[k]])),
   };
@@ -360,7 +373,7 @@ function lerArgs(argv) {
   if (fim < ini) throw new Error("A data final é anterior à inicial.");
   const ops = flags.op ? [String(flags.op).toUpperCase()] : Object.keys(EVENTOS).filter((k) => !k.startsWith("_"));
   for (const op of ops) if (!Array.isArray(EVENTOS[op]) || !EVENTOS[op].length) throw new Error(`Sem eventos para ${op} em eventos.json.`);
-  return { modo, ini, fim, ops, semEnvio: !!flags["sem-envio"], forcar: !!flags.forcar };
+  return { modo, ini, fim, ops, semEnvio: !!flags["sem-envio"], forcar: !!flags.forcar, semEventos: !!flags["sem-eventos"] };
 }
 
 export async function executar(argv = process.argv.slice(2)) {
@@ -368,7 +381,8 @@ export async function executar(argv = process.argv.slice(2)) {
   const coletar = a.modo !== "enviar";
   if (coletar && (!C.user || !C.pass)) throw new Error("Defina ADMIN_USER e ADMIN_PASS no .env.");
   log(`${a.modo}: ${br(a.ini)} a ${br(a.fim)} · ${a.ops.join(" + ")}${a.semEnvio ? " · sem envio" : ""}`);
-  const resumo = { gerados: 0, existentes: 0, enviados: 0, jaImportados: 0, semVendas: 0, erros: [] };
+  const resumo = { gerados: 0, existentes: 0, enviados: 0, jaImportados: 0, semVendas: 0, erros: [],
+    eventos: { gerados: 0, existentes: 0, enviados: 0, jaImportados: 0 } };
   if (!a.semEnvio) await entrarPA();
 
   let browser = null, page = null;
@@ -387,10 +401,59 @@ export async function executar(argv = process.argv.slice(2)) {
     return page;
   };
 
+  // Um relatório por evento que teve venda no geral. O nome do cartão no admin vem do eventos.json.
+  const porEvento = async (op, dia, arqGeral) => {
+    let eventos;
+    try {
+      const { rel } = await lerPdf(arqGeral, dia);
+      const cartoes = EVENTOS[op][0] === "*" ? rel.eventos.map((e) => e.nome) : EVENTOS[op];
+      eventos = rel.eventos.filter((e) => e.total > 0 || e.quantidade > 0).map((e) => ({
+        nome: e.nome,
+        cartao: cartoes.find((c) => norm(c) === norm(e.nome)) ?? cartoes.find((c) => norm(e.nome).startsWith(norm(c)) || norm(c).startsWith(norm(e.nome))),
+      }));
+      const sem = eventos.filter((e) => !e.cartao).map((e) => e.nome);
+      if (sem.length) { // os outros eventos seguem
+        resumo.erros.push(`${br(dia)} · ${op} · por evento: evento(s) com venda que não estão em eventos.json: ${sem.join(" | ")}`);
+        log(`✗ ${br(dia)} · ${op} · por evento: fora do eventos.json: ${sem.join(" | ")}`);
+        eventos = eventos.filter((e) => e.cartao);
+      }
+    } catch (e) {
+      resumo.erros.push(`${br(dia)} · ${op} · por evento: ${e.message}`);
+      return log(`✗ ${br(dia)} · ${op} · por evento: ${e.message}`);
+    }
+    for (const ev of eventos) {
+      const arq = caminhoPdfEvento(op, dia, ev.nome);
+      try {
+        if (coletar && (a.forcar || !fs.existsSync(arq))) {
+          log(`----- ${br(dia)} · ${op} · só ${ev.nome} -----`);
+          const p = await abrir();
+          await aplicarPeriodo(p, dia);
+          await gerarRelatorio(p, [ev.cartao]);
+          const tam = await salvarPdf(p, arq);
+          resumo.eventos.gerados++;
+          log(`✓ PDF do evento salvo (${Math.round(tam / 1024)} KB): ${path.relative(DIR, arq)}`);
+          await sleep(C.pausa);
+        } else if (fs.existsSync(arq)) {
+          resumo.eventos.existentes++;
+        } else continue;
+        if (!a.semEnvio) {
+          const r = await enviar(op, dia, arq, ev.nome);
+          if (r === "enviado") { resumo.eventos.enviados++; log(`✓ ${br(dia)} · ${op} · ${ev.nome} enviado ao Point Analytics`); }
+          if (r === "ja-importado") resumo.eventos.jaImportados++;
+        }
+      } catch (e) {
+        resumo.erros.push(`${br(dia)} · ${op} · ${ev.nome}: ${e.message}`);
+        log(`✗ ${br(dia)} · ${op} · ${ev.nome}: ${e.message}`);
+        if (page) await dump(page, `erro-${op}-${dia}-${slug(ev.nome)}`);
+      }
+    }
+  };
+
   try {
     for (let dia = a.ini; dia <= a.fim; dia = somaDias(dia, 1)) {
       for (const op of a.ops) {
         const arq = caminhoPdf(op, dia);
+        let geralOk = false; // só faz os por evento se o geral está na pasta e (sem envio, ou já está no app)
         try {
           if (coletar && (a.forcar || !fs.existsSync(arq))) {
             log(`===== ${br(dia)} · ${op} =====`);
@@ -405,6 +468,7 @@ export async function executar(argv = process.argv.slice(2)) {
           } else if (fs.existsSync(arq)) {
             resumo.existentes++;
           } else continue; // modo enviar sem PDF na pasta
+          geralOk = true;
           if (!a.semEnvio) {
             const r = await enviar(op, dia, arq);
             if (r === "enviado") { resumo.enviados++; log(`✓ ${br(dia)} · ${op} enviado ao Point Analytics`); }
@@ -412,10 +476,12 @@ export async function executar(argv = process.argv.slice(2)) {
             if (r === "sem-vendas") { resumo.semVendas++; log(`· ${br(dia)} · ${op}: sem vendas no dia`); }
           }
         } catch (e) {
+          geralOk = false;
           resumo.erros.push(`${br(dia)} · ${op}: ${e.message}`);
           log(`✗ ${br(dia)} · ${op}: ${e.message}`);
           if (page) await dump(page, `erro-${op}-${dia}`);
         }
+        if (geralOk && !a.semEventos) await porEvento(op, dia, arq);
       }
     }
   } finally {
@@ -425,6 +491,8 @@ export async function executar(argv = process.argv.slice(2)) {
   log("===== RESUMO =====");
   log(`PDFs gerados: ${resumo.gerados} · já existiam: ${resumo.existentes}`);
   if (!a.semEnvio) log(`Enviados: ${resumo.enviados} · já estavam no app: ${resumo.jaImportados} · sem vendas: ${resumo.semVendas}`);
+  if (!a.semEventos) log(`Por evento: ${resumo.eventos.gerados} gerado(s), ${resumo.eventos.existentes} já existia(m)` +
+    (a.semEnvio ? "" : `, ${resumo.eventos.enviados} enviado(s), ${resumo.eventos.jaImportados} já no app`));
   if (resumo.erros.length) { log(`Com erro (${resumo.erros.length}):`); resumo.erros.forEach((e) => log(`  ${e}`)); }
   return resumo;
 }

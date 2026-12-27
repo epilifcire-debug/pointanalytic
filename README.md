@@ -12,7 +12,7 @@ Vendas, conferência e fechamento diário do Point do Ingresso. PWA instalável.
 | `/dashboard` | totais do recorte, desempenho por evento, vendas por dia, resumo | todos |
 | `/eventos`, `/tipos`, `/lotes` | comparação de eventos, tipos (dinâmicos) e lotes por setor/categoria; CSV | todos |
 | `/financeiro` | conferência vendedor por vendedor (anterior / conferido e próximo / próximo) | Master, Financeiro |
-| `/fechamento` | total do dia → vendedores por grupo → formas de pagamento → comparações → validação; fechar dia; CSV | Master, Financeiro |
+| `/fechamento` | total do dia → vendedores por grupo → por evento (valor de cada evento e vendedor × evento) → formas de pagamento → comparações → validação; fechar dia; CSV | Master, Financeiro |
 | `/importar` | lê o PDF no navegador, mostra o que achou e importa | Master, Financeiro |
 | `/historico` | relatórios importados, conferência de cada PDF, baixar/excluir | todos (baixar: Financeiro; excluir: Master) |
 | `/admin/vendedores` | grupos, vendedores, apelidos e nomes novos para classificar | Master, RH |
@@ -24,6 +24,9 @@ Filtros (período, operação, evento, setor, categoria, tipo) ficam na URL e se
 `src/lib/parser.ts` lê o relatório **Vendas → Múltiplos Eventos Detalhado** ("Vendas por Evento sem Cortesias"): evento → setor/tag → categoria → lote, vendas por usuário e consolidado por forma de pagamento. Confere cada subtotal, o total de cada evento e os totais gerais; o que não bater vira aviso na importação e no fechamento.
 - Precisa de PDF **com texto** (o do coletor/Playwright ou "Salvar como PDF" do Chrome). PDF do "Microsoft Print to PDF" é só imagem e é recusado com aviso.
 - Teste: `npm test -- caminho/relatorio.txt` (texto extraído do PDF). Os textos de relatórios reais ficam em `scripts/fixtures/`, fora do Git.
+
+## Relatório por evento
+O coletor também envia, para cada evento com venda no dia, o mesmo relatório com um evento só marcado (`report_imports.evento`). Ele não entra nos dashboards nem no fechamento (as views `v_vendas`/`v_pagamentos` leem só o relatório geral); serve para a tabela vendedor × evento (`v_pagamentos_evento`), que confere com o geral vendedor por vendedor. Detalhes em `docs/projetos/vendas-por-evento.md`.
 
 ## Banco (Postgres da Shard)
 - Tudo fica no schema `point_analytics` do banco `efcsys` (o mesmo do app de preços, sem misturar tabelas).

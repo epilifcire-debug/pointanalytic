@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import { AlertTriangle, CheckCircle2, Download, Lock, Unlock } from "lucide-react";
 import { api } from "@api";
 import { pode, useMe } from "../lib/session";
-import { FORMAS, montar, somarFormas, useDiaOperacao, useFechamento } from "../lib/fechamento";
+import { FORMAS, montar, porEvento, somarFormas, useDiaOperacao, useFechamento, usePorEvento } from "../lib/fechamento";
 import { centavos, soma } from "../lib/calc";
 import { baixarCsv } from "../lib/csv";
 import { brl, dataBR, dataHoraBR, mensagemErro } from "../lib/format";
@@ -21,6 +21,45 @@ export function SeletorDia({ data, op, set }: ReturnType<typeof useDiaOperacao>)
         ))}
       </div>
     </div>
+  );
+}
+
+/** Valor de cada evento no dia e quanto cada vendedor vendeu em cada um (relatórios por evento do coletor). */
+function PorEvento({ data, op, d }: { data: string; op: ReturnType<typeof useDiaOperacao>["op"]; d: NonNullable<ReturnType<typeof useFechamento>["d"]> }) {
+  const { pe, erro, recarregar } = usePorEvento(data, op);
+  if (erro) return <section className="card"><h2>Por evento</h2><ErrorBox msg={erro} onRetry={recarregar} /></section>;
+  if (!pe) return <Carregando rotulo="Carregando vendas por evento…" linhas={3} />;
+  const r = porEvento(pe, d.pag, d.eventos);
+  const comDif = r.linhas.filter((l) => centavos(l.total) !== centavos(l.geral));
+  return (
+    <section className="card">
+      <h2>Por evento</h2>
+      <div className="ticket formas" aria-label="Total de cada evento no dia">
+        {d.eventos.map((e) => <div key={e.nome} className="kpi"><span>{e.nome}</span><strong className="num">{brl(e.total)}</strong></div>)}
+      </div>
+      {!pe.length ? <p className="nota"><AlertTriangle size={16} /><span>Os relatórios por evento deste dia ainda não chegaram. O coletor gera um por evento depois do relatório geral.</span></p> : (
+        <>
+          <div className="tabela-wrap"><table className="tabela">
+            <thead><tr><th>Vendedor / canal</th>{r.eventos.map((e) => <th key={e} className="r">{e}</th>)}<th className="r">Total</th></tr></thead>
+            <tbody>{r.linhas.map((l) => {
+              const dif = centavos(l.total) !== centavos(l.geral);
+              return (
+                <tr key={l.chave}>
+                  <td>{l.nome}</td>
+                  {r.eventos.map((e) => <td key={e} className="r num">{l.porEvento[e] ? brl(l.porEvento[e]) : "—"}</td>)}
+                  <td className={`r num b ${dif ? "txt-erro" : ""}`} title={dif ? `No relatório geral: ${brl(l.geral)}` : undefined}>{brl(l.total)}</td>
+                </tr>
+              );
+            })}</tbody>
+            <tfoot><tr className="subtotal"><td>Total</td>{r.eventos.map((e) => <td key={e} className="r num">{brl(r.totalPorEvento[e])}</td>)}
+              <td className="r num">{brl(soma(Object.values(r.totalPorEvento)))}</td></tr></tfoot>
+          </table></div>
+          {r.faltando.length > 0 && <p className="nota"><AlertTriangle size={16} /><span>Falta o relatório por evento de: {r.faltando.join(", ")}. Os valores desse evento não aparecem na tabela.</span></p>}
+          {!r.faltando.length && comDif.length > 0 && <p className="nota"><AlertTriangle size={16} /><span>{comDif.map((l) => `${l.nome}: ${brl(l.total)} nos eventos, ${brl(l.geral)} no geral`).join(" · ")}.</span></p>}
+          {!r.faltando.length && !comDif.length && <p className="nota ok"><CheckCircle2 size={16} /><span>A soma dos eventos confere com o relatório geral, vendedor por vendedor.</span></p>}
+        </>
+      )}
+    </section>
   );
 }
 
@@ -108,6 +147,8 @@ export default function Fechamento() {
           {f.naoClassificados.length > 0 && <p className="nota"><AlertTriangle size={16} /><span>{f.naoClassificados.length} nome(s) novo(s) no relatório. {pode.vendedores(me.papel)
             ? <Link to="/admin/vendedores">Classificar em Vendedores</Link> : "Peça ao Admin Master ou RH para classificar."} O valor já entra no total.</span></p>}
         </section>
+
+        <PorEvento data={dia.data} op={dia.op} d={d} />
 
         <section className="ticket formas" aria-label="Total por forma de pagamento">
           {cols.map((c) => <div key={c.id} className="kpi"><span>{c.nome}</span><strong className="num">{brl(f.totais[c.id])}</strong></div>)}

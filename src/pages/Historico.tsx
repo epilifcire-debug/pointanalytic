@@ -51,7 +51,7 @@ export default function Historico() {
                 <td className="nowrap">{r.period_start === r.period_end ? dataBR(r.period_start) : <>{dataBR(r.period_start)} a {dataBR(r.period_end)} <span className="tag">acumulado</span></>}
                   <small className="muted bloco">importado {dataHoraBR(r.imported_at)}</small></td>
                 <td>{OPERACOES.find((o) => o.id === r.operacao)?.nome}</td>
-                <td className="arquivo" title={r.file_name}>{r.file_name}</td>
+                <td className="arquivo" title={r.file_name}>{r.evento && <span className="tag">só {r.evento}</span>} {r.file_name}</td>
                 <td className="r num">{qtd(r.total_quantity)}</td>
                 <td className="r num">{brl(r.event_total)}</td>
                 <td className="r num">{brl(r.financial_total)}</td>

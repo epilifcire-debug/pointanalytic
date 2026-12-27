@@ -24,6 +24,8 @@ export default function Importar() {
   async function ler(arquivo: File) {
     setErro(""); setLido(null);
     if (arquivo.type !== "application/pdf" && !/\.pdf$/i.test(arquivo.name)) { setErro("Escolha um arquivo PDF."); return; }
+    // relatório por evento (coletor: relatorio-AAAA-MM-DD--evento.pdf) importado aqui viraria o geral do dia
+    if (/\d{4}-\d{2}-\d{2}--/.test(arquivo.name)) { setErro("Este é um relatório por evento do coletor. Aqui só entra o relatório geral do dia; o coletor envia os por evento sozinho."); return; }
     if (arquivo.size > MAX) { setErro("O PDF passa de 20 MB. Gere o relatório de um dia por vez."); return; }
     setEstado("lendo");
     try {

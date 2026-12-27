@@ -73,10 +73,12 @@ const rotas = {
     GROUP BY s.id ORDER BY s.name`)).rows,
   "GET /api/importacoes": async (_req, _u, p) => {
     const ini = data(p.get("ini"), "o início"), fim = data(p.get("fim"), "o fim");
-    return (await q(`SELECT id, file_name, operacao, period_start, period_end, imported_at, status, total_quantity, total_amount,
-                            event_total, financial_total, validation_status, validation_difference, consolidado, parse_warnings
-                     FROM ${S}.report_imports WHERE period_start <= $2 AND period_end >= $1
-                     ORDER BY period_start DESC, imported_at DESC`, [ini, fim])).rows;
+    return (await q(`SELECT ri.id, ri.file_name, ri.operacao, coalesce(e.display_name, ri.evento) AS evento, ri.period_start, ri.period_end,
+                            ri.imported_at, ri.status, ri.total_quantity, ri.total_amount, ri.event_total, ri.financial_total,
+                            ri.validation_status, ri.validation_difference, ri.consolidado, ri.parse_warnings
+                     FROM ${S}.report_imports ri LEFT JOIN ${S}.events e ON e.normalized_name = ri.evento
+                     WHERE ri.period_start <= $2 AND ri.period_end >= $1
+                     ORDER BY ri.period_start DESC, ri.evento NULLS FIRST, ri.imported_at DESC`, [ini, fim])).rows;
   },
 
   // financeiro
@@ -84,6 +86,12 @@ const rotas = {
     exigir(u, FIN);
     return (await q(`SELECT data, operacao, seller_id, vendedor, seller_name_raw, group_code, forma, forma_raw, valor
                      FROM ${S}.v_pagamentos WHERE data = $1 AND operacao = $2`, [data(p.get("data")), op(p.get("op"))])).rows;
+  },
+  // vendedor × evento (relatórios por evento)
+  "GET /api/pagamentos-eventos": async (_req, u, p) => {
+    exigir(u, FIN);
+    return (await q(`SELECT data, operacao, evento, seller_id, vendedor, seller_name_raw, group_code, forma, valor
+                     FROM ${S}.v_pagamentos_evento WHERE data = $1 AND operacao = $2`, [data(p.get("data")), op(p.get("op"))])).rows;
   },
   "GET /api/fechamento": async (_req, u, p) => {
     exigir(u, FIN);
@@ -119,6 +127,7 @@ const rotas = {
     if (pdf.length > 20 * 1024 * 1024) throw new Erro(413, "O PDF passa de 20 MB.");
     const d = b.dados ?? {};
     op(d.operacao);
+    d.evento = d.evento == null ? null : texto(d.evento, 2, "Nome do evento inválido."); // null = relatório geral do dia
     // app antigo em cache lia o PDF pela metade: sem os totais, não grava
     if (d.vendas?.length && (d.financial_total == null || d.total_amount == null))
       throw new Erro(400, "A leitura do PDF ficou incompleta (faltou o total dos vendedores ou das formas de pagamento). Atualize o app (recarregue a página) e importe de novo.");
@@ -148,7 +157,7 @@ const rotas = {
     exigir(u, ["master", "rh", "financeiro"]);
     return (await q(`SELECT min(sp.seller_name_raw) AS nome, count(*)::int AS ocorrencias, sum(sp.amount) AS valor, max(ri.period_start) AS ultima_data
                      FROM ${S}.seller_payments sp JOIN ${S}.report_imports ri ON ri.id = sp.report_import_id
-                     WHERE sp.seller_id IS NULL GROUP BY sp.seller_name_norm ORDER BY max(ri.period_start) DESC`)).rows;
+                     WHERE sp.seller_id IS NULL AND ri.evento IS NULL GROUP BY sp.seller_name_norm ORDER BY max(ri.period_start) DESC`)).rows;
   },
   "POST /api/classificar": async (req, u) => {
     exigir(u, CADASTRO);

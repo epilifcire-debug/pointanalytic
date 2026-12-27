@@ -1,5 +1,5 @@
 // Preview navegável: dados de EXEMPLO gerados aqui, nada é salvo nem vem do Point. Usado só no build:demo.
-import type { Api, Check, Closing, Importacao, Me, Operacao, PagamentoRow, Pendente, UsuarioRow, VendaRow, Vendedor } from "./types";
+import type { Api, Check, Closing, Importacao, Me, Operacao, PagamentoEventoRow, PagamentoRow, Pendente, UsuarioRow, VendaRow, Vendedor } from "./types";
 import { hojeISO, somaDias } from "./format";
 
 let seed = 7;
@@ -72,7 +72,7 @@ for (const data of DIAS) {
     const fin = pagamentos.filter((p) => p.data === data && p.operacao === op).reduce((a, p) => a + p.valor, 0);
     const tev = vendas.filter((v) => v.data === data && v.operacao === op).reduce((a, v) => a + v.total, 0);
     importacoes.push({
-      id: `i-${data}-${op}`, file_name: `relatorio-${data}.pdf`, operacao: op, period_start: data, period_end: data,
+      id: `i-${data}-${op}`, file_name: `relatorio-${data}.pdf`, operacao: op, evento: null, period_start: data, period_end: data,
       imported_at: `${somaDias(data, 1)}T00:07:00-03:00`, status: "processado", total_quantity: vendas.filter((v) => v.data === data && v.operacao === op).reduce((a, v) => a + v.quantidade, 0),
       total_amount: fin, event_total: tev, financial_total: fin, validation_status: Math.round((fin - tev) * 100) === 0 ? "ok" : "divergente",
       validation_difference: fin - tev, consolidado: null, parse_warnings: [],
@@ -81,6 +81,21 @@ for (const data of DIAS) {
 }
 pendentes.push({ nome: "HIGOR PRECAJU", ocorrencias: pagamentos.filter((p) => p.seller_name_raw === "HIGOR PRECAJU").length,
   valor: pagamentos.filter((p) => p.seller_name_raw === "HIGOR PRECAJU").reduce((a, p) => a + p.valor, 0), ultima_data: DIAS[DIAS.length - 1] });
+
+// vendedor × evento: cada pagamento dividido pelos eventos do dia na proporção das vendas (o último leva o resto)
+const pagamentosEventos: PagamentoEventoRow[] = [];
+for (const p of pagamentos) {
+  const evs = [...new Set(vendas.filter((v) => v.data === p.data && v.operacao === p.operacao).map((v) => v.evento))]
+    .map((e) => ({ e, t: vendas.filter((v) => v.data === p.data && v.operacao === p.operacao && v.evento === e).reduce((a, v) => a + v.total, 0) }));
+  const tot = evs.reduce((a, x) => a + x.t, 0);
+  let resto = p.valor;
+  evs.forEach(({ e, t }, i) => {
+    const v = i === evs.length - 1 ? resto : Math.round((p.valor * t) / tot / 10) * 10;
+    resto -= v;
+    if (v) pagamentosEventos.push({ data: p.data, operacao: p.operacao, evento: e, seller_id: p.seller_id, vendedor: p.vendedor,
+      seller_name_raw: p.seller_name_raw, group_code: p.group_code, forma: p.forma, valor: v });
+  });
+}
 
 const closings: Closing[] = [];
 const checks = new Map<string, Check[]>();
@@ -105,6 +120,7 @@ export const api: Api = {
   async trocarMinhaSenha() {},
   vendas: (ini, fim) => espera(vendas.filter((v) => v.data >= ini && v.data <= fim)),
   pagamentos: (data, op) => espera(pagamentos.filter((p) => p.data === data && p.operacao === op)),
+  pagamentosEventos: (data, op) => espera(pagamentosEventos.filter((p) => p.data === data && p.operacao === op)),
   grupos: () => espera(GRUPOS),
   vendedores: () => espera(VENDEDORES),
   async salvarVendedor(v) {

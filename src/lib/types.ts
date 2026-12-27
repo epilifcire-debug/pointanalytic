@@ -20,6 +20,11 @@ export type PagamentoRow = {
   data: string; operacao: Operacao; seller_id: string | null; vendedor: string; seller_name_raw: string;
   group_code: string | null; forma: string; forma_raw: string; valor: number;
 };
+/** Vendedor × evento: vem dos relatórios de um evento só. */
+export type PagamentoEventoRow = {
+  data: string; operacao: Operacao; evento: string; seller_id: string | null; vendedor: string; seller_name_raw: string;
+  group_code: string | null; forma: string; valor: number;
+};
 export type Grupo = { code: string; name: string; ordem: number };
 export type Vendedor = {
   id: string; name: string; group_code: string; fixo: boolean; active: boolean;
@@ -32,7 +37,7 @@ export type Closing = {
 };
 export type Check = { seller_id: string; checked: boolean; checked_at: string; checked_by_nome: string | null };
 export type Importacao = {
-  id: string; file_name: string; operacao: Operacao; period_start: string; period_end: string;
+  id: string; file_name: string; operacao: Operacao; evento: string | null; period_start: string; period_end: string;
   imported_at: string; status: string; total_quantity: number | null; total_amount: number | null;
   event_total: number | null; financial_total: number | null; validation_status: "pendente" | "ok" | "divergente";
   validation_difference: number | null; consolidado: Relatorio["consolidado"] | null; parse_warnings: string[] | null;
@@ -50,6 +55,7 @@ export interface Api {
 
   vendas(ini: string, fim: string): Promise<VendaRow[]>;
   pagamentos(data: string, operacao: Operacao): Promise<PagamentoRow[]>;
+  pagamentosEventos(data: string, operacao: Operacao): Promise<PagamentoEventoRow[]>;
   grupos(): Promise<Grupo[]>;
   vendedores(): Promise<Vendedor[]>;
   salvarVendedor(v: { id?: string; name: string; group_code: string; active: boolean }): Promise<string>;
