@@ -66,7 +66,7 @@ export default function Importar() {
           onDrop={(e) => { e.preventDefault(); setArrastando(false); const a = e.dataTransfer.files[0]; if (a) ler(a); }}>
           <FileUp size={28} aria-hidden />
           <b>{estado === "lendo" ? "Lendo o PDF…" : lido ? lido.arquivo.name : "Escolher PDF ou arrastar aqui"}</b>
-          <span className="muted">O PDF original fica guardado. Nada é gravado antes de você confirmar.</span>
+          <span className="muted">O app guarda só os dados lidos; o PDF fica na pasta do Drive. Nada é gravado antes de você confirmar.</span>
           <input ref={input} type="file" accept="application/pdf,.pdf" className="sr-only" disabled={estado === "lendo" || estado === "enviando"}
             onChange={(e) => { const a = e.target.files?.[0]; if (a) ler(a); e.target.value = ""; }} />
         </label>

@@ -58,7 +58,7 @@ export default function Historico() {
                 <td className={`r num ${r.validation_difference ? "txt-erro" : ""}`}>{brl(r.validation_difference)}</td>
                 <td><span className={`status ${r.validation_status === "ok" ? "ok" : "erro"}`}>{r.validation_status === "ok" ? "Confere" : "Divergência"}</span></td>
                 <td className="acoes">
-                  {pode.financeiro(me.papel) && !api.modoDemo && <a className="icon-btn" href={api.linkPdf(r)} target="_blank" rel="noopener" aria-label="Abrir PDF original" data-tip="Abrir PDF original"><Download size={18} /></a>}
+                  {pode.financeiro(me.papel) && !api.modoDemo && r.tem_pdf && <a className="icon-btn" href={api.linkPdf(r)} target="_blank" rel="noopener" aria-label="Abrir PDF original" data-tip="Abrir PDF original"><Download size={18} /></a>}
                   {pode.excluirImportacao(me.papel) && <IconBtn label="Excluir importação" danger onClick={() => setExcluir(r)}><Trash2 size={18} /></IconBtn>}
                 </td>
               </tr>
@@ -67,7 +67,7 @@ export default function Historico() {
         )}
       </Estado>
       {excluir && <Confirm title="Excluir esta importação?"
-        text={`Apaga o PDF ${excluir.file_name} e todas as vendas e pagamentos lidos dele. Os dashboards e o fechamento deste dia mudam. Não dá para desfazer; para voltar, importe o PDF de novo.`}
+        text={`Apaga a importação de ${excluir.file_name} e todas as vendas e pagamentos lidos dele. Os dashboards e o fechamento deste dia mudam. Não dá para desfazer; para voltar, importe de novo o PDF que está no Drive.`}
         action="Excluir importação" onClose={() => setExcluir(null)}
         onConfirm={async () => { try { await api.excluirImportacao(excluir); toast("Importação excluída."); carregar(); } catch (e) { toast(mensagemErro(e), "error"); } }} />}
     </>

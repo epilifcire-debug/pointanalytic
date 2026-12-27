@@ -40,7 +40,7 @@ export type Importacao = {
   id: string; file_name: string; operacao: Operacao; evento: string | null; period_start: string; period_end: string;
   imported_at: string; status: string; total_quantity: number | null; total_amount: number | null;
   event_total: number | null; financial_total: number | null; validation_status: "pendente" | "ok" | "divergente";
-  validation_difference: number | null; consolidado: Relatorio["consolidado"] | null; parse_warnings: string[] | null;
+  validation_difference: number | null; tem_pdf?: boolean; consolidado: Relatorio["consolidado"] | null; parse_warnings: string[] | null;
 };
 export type UsuarioRow = { id: string; nome: string; login: string; email: string | null; papel: Papel; ativo: boolean };
 

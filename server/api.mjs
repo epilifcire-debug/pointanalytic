@@ -75,7 +75,8 @@ const rotas = {
     const ini = data(p.get("ini"), "o início"), fim = data(p.get("fim"), "o fim");
     return (await q(`SELECT ri.id, ri.file_name, ri.operacao, coalesce(e.display_name, ri.evento) AS evento, ri.period_start, ri.period_end,
                             ri.imported_at, ri.status, ri.total_quantity, ri.total_amount, ri.event_total, ri.financial_total,
-                            ri.validation_status, ri.validation_difference, ri.consolidado, ri.parse_warnings
+                            ri.validation_status, ri.validation_difference, ri.consolidado, ri.parse_warnings,
+                            EXISTS (SELECT 1 FROM ${S}.report_files f WHERE f.report_import_id = ri.id) AS tem_pdf
                      FROM ${S}.report_imports ri LEFT JOIN ${S}.events e ON e.normalized_name = ri.evento
                      WHERE ri.period_start <= $2 AND ri.period_end >= $1
                      ORDER BY ri.period_start DESC, ri.evento NULLS FIRST, ri.imported_at DESC`, [ini, fim])).rows;

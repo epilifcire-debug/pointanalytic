@@ -31,7 +31,7 @@ O coletor também envia, para cada evento com venda no dia, o mesmo relatório c
 ## Banco (Postgres da Shard)
 - Tudo fica no schema `point_analytics` do banco `efcsys` (o mesmo do app de preços, sem misturar tabelas).
 - O servidor aplica `db/*.sql` sozinho ao subir, uma vez cada (tabela `point_analytics.migracoes`). Mudança de banco = novo arquivo `db/002_....sql`.
-- PDFs originais ficam no próprio banco (`report_files`, bytea). ~200 KB por dia ≈ 75 MB por ano por operação.
+- PDFs originais não ficam no banco (desde a v0.4.0): o coletor salva cada um numa pasta do Google Drive (Drive para computador), por mês e por dia. O app guarda só os dados lidos. `report_files` só tem os PDFs antigos, até serem apagados.
 - Só o servidor fala com o banco; o papel de cada usuário é conferido em cada rota da API (`server/api.mjs`).
 
 | Papel | Pode |
