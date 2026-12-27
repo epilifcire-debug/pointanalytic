@@ -44,7 +44,15 @@ const norm = (s) => (s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").r
 const br = (iso) => iso.split("-").reverse().join("/");
 const hojeSP = () => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date());
 const somaDias = (iso, n) => { const d = new Date(`${iso}T12:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
-export const caminhoPdf = (op, iso) => { const [a, m] = iso.split("-"); return path.join(C.pasta, op, a, `${m}-${MESES[Number(m) - 1]}`, `relatorio-${iso}.pdf`); };
+// relatorios/SHOWS/2026/12-dezembro/26/relatorio-2026-12-26.pdf (geral) e relatorio-2026-12-26--evento.pdf (cada evento)
+const pastaMes = (op, iso) => { const [a, m] = iso.split("-"); return path.join(C.pasta, op, a, `${m}-${MESES[Number(m) - 1]}`); };
+export const caminhoPdf = (op, iso) => path.join(pastaMes(op, iso), iso.slice(8), `relatorio-${iso}.pdf`);
+// Versões até 1.1.1 salvavam direto na pasta do mês: o arquivo antigo é movido para a pasta do dia ao ser usado.
+function arrumar(arquivo) {
+  const antigo = path.join(path.dirname(path.dirname(arquivo)), path.basename(arquivo));
+  if (!fs.existsSync(arquivo) && fs.existsSync(antigo)) { fs.mkdirSync(path.dirname(arquivo), { recursive: true }); fs.renameSync(antigo, arquivo); }
+  return arquivo;
+}
 // nome de arquivo seguro no Windows: "PRÉ-RÉVEILLON COM AMOR" → "pre-reveillon-com-amor"
 export const slug = (s) => norm(s).replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60) || "evento";
 // O PDF real põe um ícone antes do nome do evento ("🎟 paGGodin - Léo Santana"); o cartão do admin não tem.
@@ -425,7 +433,7 @@ export async function executar(argv = process.argv.slice(2)) {
       return log(`✗ ${br(dia)} · ${op} · por evento: ${e.message}`);
     }
     for (const ev of eventos) {
-      const arq = caminhoPdfEvento(op, dia, ev.nome);
+      const arq = arrumar(caminhoPdfEvento(op, dia, ev.nome));
       try {
         if (coletar && (a.forcar || !fs.existsSync(arq))) {
           log(`----- ${br(dia)} · ${op} · só ${ev.nome} -----`);
@@ -455,7 +463,7 @@ export async function executar(argv = process.argv.slice(2)) {
   try {
     for (let dia = a.ini; dia <= a.fim; dia = somaDias(dia, 1)) {
       for (const op of a.ops) {
-        const arq = caminhoPdf(op, dia);
+        const arq = arrumar(caminhoPdf(op, dia));
         let geralOk = false; // só faz os por evento se o geral está na pasta e (sem envio, ou já está no app)
         try {
           if (coletar && (a.forcar || !fs.existsSync(arq))) {

@@ -1,6 +1,6 @@
 {
   "name": "point-analytics-coletor",
-  "version": "1.1.1",
+  "version": "1.2.0",
   "private": true,
   "type": "module",
   "description": "Coleta os relatórios diários do Point do Ingresso Admin (Pré-Caju e Shows) em PDF e envia ao Point Analytics",

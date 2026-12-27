@@ -4,8 +4,8 @@ Faz o papel dos dois bots antigos num só: **coleta** o relatório do dia no Poi
 (Vendas → Múltiplos Eventos Detalhado, sem cortesias) e **envia** o PDF ao Point Analytics.
 
 - Uma coleta por dia e por operação (Pré-Caju e Shows), com os eventos de `eventos.json`.
-- Depois do relatório geral, um relatório **por evento** que teve venda no dia (o mesmo relatório com um evento só marcado). É ele que mostra quanto cada vendedor vendeu em cada evento. Arquivo: `relatorio-AAAA-MM-DD--nome-do-evento.pdf`, na mesma pasta do mês.
-- PDFs com texto em `relatorios/OPERACAO/AAAA/MM-mes/relatorio-AAAA-MM-DD.pdf`.
+- Depois do relatório geral, um relatório **por evento** que teve venda no dia (o mesmo relatório com um evento só marcado). É ele que mostra quanto cada vendedor vendeu em cada evento. Arquivo: `relatorio-AAAA-MM-DD--nome-do-evento.pdf`, na pasta do dia.
+- PDFs com texto numa pasta por dia: `relatorios/OPERACAO/AAAA/MM-mes/DD/` com o geral (`relatorio-AAAA-MM-DD.pdf`) e um por evento (`relatorio-AAAA-MM-DD--evento.pdf`). PDFs antigos que estavam direto na pasta do mês são movidos para a pasta do dia quando aquele dia roda de novo.
 - PDF que já existe não é gerado de novo; dia que já está no app não é duplicado; dia sem vendas é pulado.
 - Erro num dia não para os outros; prints do erro ficam em `logs/`.
 
