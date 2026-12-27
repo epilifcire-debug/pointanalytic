@@ -47,6 +47,12 @@ const somaDias = (iso, n) => { const d = new Date(`${iso}T12:00:00Z`); d.setUTCD
 export const caminhoPdf = (op, iso) => { const [a, m] = iso.split("-"); return path.join(C.pasta, op, a, `${m}-${MESES[Number(m) - 1]}`, `relatorio-${iso}.pdf`); };
 // nome de arquivo seguro no Windows: "PRÉ-RÉVEILLON COM AMOR" → "pre-reveillon-com-amor"
 export const slug = (s) => norm(s).replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60) || "evento";
+// O PDF real põe um ícone antes do nome do evento ("🎟 paGGodin - Léo Santana"); o cartão do admin não tem.
+const semIcone = (s) => norm(s).replace(/^[^\p{L}\p{N}]+/u, "");
+export const cartaoDoEvento = (cartoes, nome) => {
+  const n = semIcone(nome);
+  return cartoes.find((c) => semIcone(c) === n) ?? cartoes.find((c) => n.startsWith(semIcone(c)) || semIcone(c).startsWith(n));
+};
 export const caminhoPdfEvento = (op, iso, evento) => caminhoPdf(op, iso).replace(/\.pdf$/, `--${slug(evento)}.pdf`);
 
 // ---------------------------------------------------------------- navegador
@@ -406,11 +412,8 @@ export async function executar(argv = process.argv.slice(2)) {
     let eventos;
     try {
       const { rel } = await lerPdf(arqGeral, dia);
-      const cartoes = EVENTOS[op][0] === "*" ? rel.eventos.map((e) => e.nome) : EVENTOS[op];
-      eventos = rel.eventos.filter((e) => e.total > 0 || e.quantidade > 0).map((e) => ({
-        nome: e.nome,
-        cartao: cartoes.find((c) => norm(c) === norm(e.nome)) ?? cartoes.find((c) => norm(e.nome).startsWith(norm(c)) || norm(c).startsWith(norm(e.nome))),
-      }));
+      const cartoes = EVENTOS[op][0] === "*" ? rel.eventos.map((e) => semIcone(e.nome)) : EVENTOS[op];
+      eventos = rel.eventos.filter((e) => e.total > 0 || e.quantidade > 0).map((e) => ({ nome: e.nome, cartao: cartaoDoEvento(cartoes, e.nome) }));
       const sem = eventos.filter((e) => !e.cartao).map((e) => e.nome);
       if (sem.length) { // os outros eventos seguem
         resumo.erros.push(`${br(dia)} · ${op} · por evento: evento(s) com venda que não estão em eventos.json: ${sem.join(" | ")}`);
