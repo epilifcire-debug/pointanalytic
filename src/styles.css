@@ -92,6 +92,7 @@ button, input, select { font: inherit; color: inherit; }
 .segmentado { display: inline-flex; border: 1px solid var(--line-2); border-radius: 10px; padding: 3px; background: var(--bg); }
 .segmentado button { min-height: 36px; padding: 0 14px; border: 0; border-radius: 7px; background: transparent; cursor: pointer; color: var(--muted); }
 .segmentado button.on { background: var(--accent); color: var(--accent-ink); font-weight: 600; }
+.seletor-evento { display: flex; flex-wrap: wrap; width: fit-content; max-width: 100%; margin-bottom: 16px; }
 
 /* ---------- superfícies ---------- */
 .card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); padding: 18px 20px; margin-bottom: 16px; }

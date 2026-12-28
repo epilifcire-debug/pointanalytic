@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { AlertTriangle, CheckCircle2, Download, Lock, Unlock } from "lucide-react";
 import { api } from "@api";
 import { pode, useMe } from "../lib/session";
@@ -7,7 +7,7 @@ import { FORMAS, montar, porEvento, somarFormas, useDiaOperacao, useFechamento, 
 import { centavos, soma } from "../lib/calc";
 import { baixarCsv } from "../lib/csv";
 import { brl, dataBR, dataHoraBR, mensagemErro } from "../lib/format";
-import { OPERACOES } from "../lib/types";
+import { OPERACOES, type PagamentoEventoRow } from "../lib/types";
 import { Btn, Confirm, ErrorBox, useToast } from "../components/ui";
 import { Cabecalho, Carregando } from "../components/Blocos";
 
@@ -25,8 +25,7 @@ export function SeletorDia({ data, op, set }: ReturnType<typeof useDiaOperacao>)
 }
 
 /** Valor de cada evento no dia e quanto cada vendedor vendeu em cada um (relatórios por evento do coletor). */
-function PorEvento({ data, op, d }: { data: string; op: ReturnType<typeof useDiaOperacao>["op"]; d: NonNullable<ReturnType<typeof useFechamento>["d"]> }) {
-  const { pe, erro, recarregar } = usePorEvento(data, op);
+function PorEvento({ pe, erro, recarregar, d }: { pe: PagamentoEventoRow[] | null; erro: string; recarregar: () => void; d: NonNullable<ReturnType<typeof useFechamento>["d"]> }) {
   if (erro) return <section className="card"><h2>Por evento</h2><ErrorBox msg={erro} onRetry={recarregar} /></section>;
   if (!pe) return <Carregando rotulo="Carregando vendas por evento…" linhas={3} />;
   const r = porEvento(pe, d.pag, d.eventos);
@@ -79,6 +78,12 @@ export default function Fechamento() {
   const toast = useToast();
   const dia = useDiaOperacao();
   const { d, erro, recarregar } = useFechamento(dia.data, dia.op);
+  const porEv = usePorEvento(dia.data, dia.op);
+  const [sp, setSp] = useSearchParams();
+  const eventosComRelatorio = [...new Set((porEv.pe ?? []).map((p) => p.evento))];
+  // evento escolhido (?ev=): o fechamento usa só o relatório daquele evento
+  const evento = eventosComRelatorio.find((e) => e === sp.get("ev")) ?? null;
+  const escolherEvento = (e: string | null) => setSp((a) => { const n = new URLSearchParams(a); if (e) n.set("ev", e); else n.delete("ev"); return n; }, { replace: true });
   const [confirmar, setConfirmar] = useState<"fechar" | "reabrir" | null>(null);
   const nomeOp = OPERACOES.find((o) => o.id === dia.op)!.nome;
 
@@ -91,34 +96,44 @@ export default function Fechamento() {
         {pode.financeiro(me.papel) && <Link className="btn btn-primary" to="/importar">Importar relatório</Link>}</div>
     );
 
-    const f = montar(d.pag, d.vendedores);
+    const pagVista = evento ? porEv.pe!.filter((p) => p.evento === evento).map((p) => ({ ...p, forma_raw: p.forma })) : d.pag;
+    const f = montar(pagVista, d.vendedores);
+    const totalEventos = evento ? d.eventos.find((e) => e.nome.toUpperCase() === evento.toUpperCase())?.total ?? 0 : d.eventTotal;
     const cols = FORMAS.filter((x) => x.id !== "OUTROS" || f.totais.OUTROS);
     const fechado = d.closing?.status === "fechado";
     const conferidos = new Map(d.checks.filter((c) => c.checked).map((c) => [c.seller_id, c]));
-    const dif = f.total - d.eventTotal;
+    const dif = f.total - totalEventos;
     const confere = centavos(dif) === 0;
     const somaFormas = soma(cols.map((c) => f.totais[c.id]));
-    const consolidadoPdf = d.importacao?.total_amount ?? null;
-    const avisos = d.importacao?.parse_warnings ?? [];
+    const consolidadoPdf = evento ? null : d.importacao?.total_amount ?? null;
+    const avisos = evento ? [] : d.importacao?.parse_warnings ?? [];
     const grupos = d.grupos.map((g) => ({ g, ls: f.classificados.filter((l) => l.grupo === g.code).sort((a, b) => b.total - a.total) })).filter((x) => x.ls.length);
 
-    const exportar = () => baixarCsv(`fechamento-${dia.op.toLowerCase()}-${dia.data}`, ["Grupo", "Vendedor / canal", ...cols.map((c) => c.nome), "Total", "Conferido por"],
+    const exportar = () => baixarCsv(`fechamento-${dia.op.toLowerCase()}-${dia.data}${evento ? "-" + evento.replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, "").toLowerCase() : ""}`, ["Grupo", "Vendedor / canal", ...cols.map((c) => c.nome), "Total", "Conferido por"],
       [...grupos.flatMap(({ g, ls }) => ls.map((l) => [g.name, l.nome, ...cols.map((c) => l.valores[c.id]), l.total, l.id ? conferidos.get(l.id)?.checked_by_nome ?? "" : ""])),
         ...f.naoClassificados.map((l) => ["Não classificado", l.nome, ...cols.map((c) => l.valores[c.id]), l.total, ""]),
         ["", "TOTAL DO DIA", ...cols.map((c) => f.totais[c.id]), f.total, ""]]);
 
     return (
       <>
+        {eventosComRelatorio.length > 0 && (
+          <div className="segmentado seletor-evento" role="radiogroup" aria-label="Evento">
+            <button type="button" role="radio" aria-checked={!evento} className={!evento ? "on" : ""} onClick={() => escolherEvento(null)}>Geral</button>
+            {eventosComRelatorio.map((e) => (
+              <button key={e} type="button" role="radio" aria-checked={evento === e} className={evento === e ? "on" : ""} onClick={() => escolherEvento(e)}>{e.replace(/^[^\p{L}\p{N}]+/u, "")}</button>
+            ))}
+          </div>
+        )}
         <section className="total-topo">
-          <div><span>Total do dia · {nomeOp}</span><strong className="num">{brl(f.total)}</strong></div>
+          <div><span>{evento ? `Total de ${evento.replace(/^[^\p{L}\p{N}]+/u, "")}` : "Total do dia"} · {nomeOp}</span><strong className="num">{brl(f.total)}</strong></div>
           <span className={`status ${confere ? "ok" : "erro"}`}>{confere ? <CheckCircle2 size={16} /> : <AlertTriangle size={16} />}
             {confere ? "Fechamento confere" : `Divergência de ${brl(dif)}`}</span>
           <span className="status neutro">{fechado ? <Lock size={16} /> : <Unlock size={16} />}
             {fechado ? `Fechado em ${dataHoraBR(d.closing!.closed_at)}` : `${conferidos.size} conferido(s)`}</span>
           <div className="page-acoes">
             <button className="btn" onClick={exportar}><Download size={16} /> CSV</button>
-            {!fechado && <Btn className="btn btn-primary" onClick={() => setConfirmar("fechar")}><Lock size={16} /> Fechar dia</Btn>}
-            {fechado && pode.reabrir(me.papel) && <Btn className="btn" onClick={() => setConfirmar("reabrir")}><Unlock size={16} /> Reabrir</Btn>}
+            {!evento && !fechado && <Btn className="btn btn-primary" onClick={() => setConfirmar("fechar")}><Lock size={16} /> Fechar dia</Btn>}
+            {!evento && fechado && pode.reabrir(me.papel) && <Btn className="btn" onClick={() => setConfirmar("reabrir")}><Unlock size={16} /> Reabrir</Btn>}
           </div>
         </section>
 
@@ -159,18 +174,18 @@ export default function Fechamento() {
             ? <Link to="/admin/vendedores">Classificar em Vendedores</Link> : "Peça ao Admin Master ou RH para classificar."} O valor já entra no total.</span></p>}
         </section>
 
-        <PorEvento data={dia.data} op={dia.op} d={d} />
+        {!evento && <PorEvento {...porEv} d={d} />}
 
         <section className="ticket formas" aria-label="Total por forma de pagamento">
           {cols.map((c) => <div key={c.id} className="kpi"><span>{c.nome}</span><strong className="num">{brl(f.totais[c.id])}</strong></div>)}
-          <div className="kpi total"><span>Total geral</span><strong className="num">{brl(f.total)}</strong></div>
+          <div className="kpi total"><span>{evento ? "Total do evento" : "Total geral"}</span><strong className="num">{brl(f.total)}</strong></div>
         </section>
 
         <div className="grid-2">
           <section className="card">
             <h2>Comparações</h2>
             <dl className="comparacao">
-              <div><dt>Total dos eventos</dt><dd className="num">{brl(d.eventTotal)}</dd></div>
+              <div><dt>{evento ? "Vendas do evento" : "Total dos eventos"}</dt><dd className="num">{brl(totalEventos)}</dd></div>
               <div><dt>Total financeiro</dt><dd className="num">{brl(f.total)}</dd></div>
               <div className={confere ? "ok" : "erro"}><dt>Diferença (financeiro − eventos)</dt><dd className="num">{brl(dif)}</dd></div>
             </dl>
@@ -180,6 +195,7 @@ export default function Fechamento() {
             <h2>Validação</h2>
             <ul className="validacao">
               <li className={centavos(somaFormas) === centavos(f.total) ? "ok" : "erro"}>Formas de pagamento somam o total geral ({brl(somaFormas)}).</li>
+              {evento && <li className="ok">Valores do relatório só deste evento. O fechamento do dia é feito na visão Geral.</li>}
               {consolidadoPdf != null && <li className={centavos(consolidadoPdf) === centavos(f.total) ? "ok" : "erro"}>Consolidado do PDF: {brl(consolidadoPdf)}.</li>}
               <li className={avisos.length ? "erro" : "ok"}>{avisos.length ? `${avisos.length} subtotal(is) do PDF não bateram na leitura:` : "Todos os subtotais do PDF bateram na leitura."}
                 {avisos.length > 0 && <ul>{avisos.map((a) => <li key={a}>{a}</li>)}</ul>}</li>
