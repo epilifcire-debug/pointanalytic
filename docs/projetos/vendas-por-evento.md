@@ -18,6 +18,8 @@ Deu certo quando: no Fechamento de um dia de Shows aparece o valor de cada event
 **App:** o Fechamento ganha o cartão "Por evento": total de cada evento no dia (dos dados que já existem) e a tabela vendedor × evento (dos relatórios por evento). Se faltar o relatório de algum evento ou a soma de um vendedor não bater com o geral, mostra um aviso no próprio cartão. A Conferência financeira mostra, abaixo do total do vendedor, quanto foi em cada evento. O Histórico marca a linha com o nome do evento.
 Estados: sem relatórios por evento no dia → o cartão diz que ainda não chegaram (não é erro); carregando/erro usam os mesmos do Fechamento.
 
+- v0.5.0: o cartão "Por evento" do Fechamento também mostra uma tabela com crédito, débito, Pix, dinheiro (e boleto/não informada quando houver) de cada evento, somados dos relatórios por evento.
+
 ## Dados e permissões
 Migração `db/005_relatorio_por_evento.sql` (só acrescenta, não apaga nada):
 - `report_imports.evento text` (nome normalizado do evento; `null` = relatório geral).

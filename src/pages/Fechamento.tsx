@@ -54,6 +54,17 @@ function PorEvento({ data, op, d }: { data: string; op: ReturnType<typeof useDia
             <tfoot><tr className="subtotal"><td>Total</td>{r.eventos.map((e) => <td key={e} className="r num">{brl(r.totalPorEvento[e])}</td>)}
               <td className="r num">{brl(soma(Object.values(r.totalPorEvento)))}</td></tr></tfoot>
           </table></div>
+          <h3 className="sub-tabela">Formas de pagamento por evento</h3>
+          <div className="tabela-wrap"><table className="tabela">
+            <thead><tr><th>Forma</th>{r.eventos.map((e) => <th key={e} className="r">{e}</th>)}<th className="r">Total</th></tr></thead>
+            <tbody>{FORMAS.filter((x) => r.eventos.some((e) => r.formasPorEvento[e][x.id])).map((x) => (
+              <tr key={x.id}>
+                <td>{x.nome}</td>
+                {r.eventos.map((e) => <td key={e} className="r num">{r.formasPorEvento[e][x.id] ? brl(r.formasPorEvento[e][x.id]) : "—"}</td>)}
+                <td className="r num b">{brl(soma(r.eventos.map((e) => r.formasPorEvento[e][x.id])))}</td>
+              </tr>
+            ))}</tbody>
+          </table></div>
           {r.faltando.length > 0 && <p className="nota"><AlertTriangle size={16} /><span>Falta o relatório por evento de: {r.faltando.join(", ")}. Os valores desse evento não aparecem na tabela.</span></p>}
           {!r.faltando.length && comDif.length > 0 && <p className="nota"><AlertTriangle size={16} /><span>{comDif.map((l) => `${l.nome}: ${brl(l.total)} nos eventos, ${brl(l.geral)} no geral`).join(" · ")}.</span></p>}
           {!r.faltando.length && !comDif.length && <p className="nota ok"><CheckCircle2 size={16} /><span>A soma dos eventos confere com o relatório geral, vendedor por vendedor.</span></p>}

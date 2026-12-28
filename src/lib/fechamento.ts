@@ -56,6 +56,11 @@ export function porEvento(pe: PagamentoEventoRow[], pag: PagamentoRow[], eventos
     linhas: [...m.values()].sort((a, b) => b.geral - a.geral || b.total - a.total),
     faltando: eventosDoDia.filter((e) => e.total && !comRelatorio.has(e.nome.toUpperCase())).map((e) => e.nome),
     totalPorEvento: Object.fromEntries(eventos.map((e) => [e, soma(pe.filter((p) => p.evento === e).map((p) => p.valor))])),
+    formasPorEvento: Object.fromEntries(eventos.map((e) => {
+      const t = zero();
+      for (const p of pe) if (p.evento === e) t[coluna(p.forma)] += p.valor;
+      return [e, t];
+    })) as Record<string, Record<FormaId, number>>,
   };
 }
 
