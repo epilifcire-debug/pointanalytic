@@ -57,13 +57,17 @@ export function IconBtn({ label, danger, ...p }: React.ButtonHTMLAttributes<HTML
 /* ---------- Foco preso + Esc ---------- */
 function useOverlay(onClose: () => void) {
   const ref = useRef<HTMLDivElement>(null);
+  // onClose chega como função nova a cada render; guardar numa ref evita refazer o efeito
+  // (e devolver o foco ao primeiro botão, o X) a cada tecla digitada num campo do painel
+  const fechar = useRef(onClose);
+  fechar.current = onClose;
   useEffect(() => {
     const anterior = document.activeElement as HTMLElement | null;
     const el = ref.current!;
     const focaveis = () => [...el.querySelectorAll<HTMLElement>("button,[href],input,select,textarea,[tabindex]:not([tabindex='-1'])")].filter((x) => !x.hasAttribute("disabled"));
     (el.querySelector<HTMLElement>("[data-autofocus]") ?? focaveis()[0])?.focus();
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") { e.stopPropagation(); onClose(); }
+      if (e.key === "Escape") { e.stopPropagation(); fechar.current(); }
       if (e.key === "Tab") {
         const f = focaveis(); if (!f.length) return;
         if (e.shiftKey && document.activeElement === f[0]) { e.preventDefault(); f[f.length - 1].focus(); }
@@ -73,7 +77,7 @@ function useOverlay(onClose: () => void) {
     el.addEventListener("keydown", onKey);
     document.body.style.overflow = "hidden";
     return () => { el.removeEventListener("keydown", onKey); document.body.style.overflow = ""; anterior?.focus(); };
-  }, [onClose]);
+  }, []);
   return ref;
 }
 
