@@ -46,8 +46,11 @@ test("duas etapas do Admin Master", { skip: !url }, async () => {
     assert.equal((await d.req("POST", "/api/etapa/confirmar", { codigo: totp(qr.chave, 1) })).status, 200, "código do autenticador");
 
     // segundo Master e um usuário de leitura
-    assert.equal((await a.req("POST", "/api/usuarios", { nome: "Ana", login: "ana", senha: "senhaforte2", papel: "master" })).status, 201);
-    assert.equal((await a.req("POST", "/api/usuarios", { nome: "Leo", login: "leo", senha: "senhaforte3", papel: "leitura" })).status, 201);
+    assert.equal((await a.req("POST", "/api/usuarios", { nome: "Ana", login: "ana", papel: "master" })).status, 201);
+    assert.equal((await a.req("POST", "/api/usuarios", { nome: "Leo", login: "leo", papel: "leitura" })).status, 201);
+    // contas novas nascem com senha provisória; aqui elas já criaram a própria (o fluxo da provisória está em codigoSenha.api.test.mjs)
+    for (const [login, senha] of [["ana", "senhaforte2"], ["leo", "senhaforte3"]])
+      await banco.query("UPDATE point_analytics.usuarios SET senha_hash = $2, senha_provisoria_ate = null WHERE login = $1", [login, gerarHash(senha)]);
     await s.parar();
 
     // obrigatoria: Master sem cadastro cadastra logo depois da senha; leitura não muda

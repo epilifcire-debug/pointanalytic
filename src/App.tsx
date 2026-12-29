@@ -8,6 +8,8 @@ import { ErrorBox, ToastProvider } from "./components/ui";
 import { Layout } from "./components/Layout";
 import { UpdatePrompt } from "./components/UpdatePrompt";
 import { ErrorScreen } from "./components/ErrorScreen";
+import { abrirApp } from "./lib/transicoes-login";
+import { CriarSenha } from "./pages/CriarSenha";
 import { Login } from "./pages/Login";
 import { Dashboard } from "./pages/Dashboard";
 
@@ -45,6 +47,9 @@ export function App() {
     return api.aoMudarSessao((logado) => { if (!logado) { setMe(null); setEstado("fora"); } else carregar(); });
   }, [carregar]);
 
+  // abertura: some sem animação fora do painel; no painel, o Layout recua a persiana quando monta
+  useEffect(() => { if (estado === "fora" || estado === "erro" || (estado === "dentro" && me?.trocar_senha)) abrirApp("persiana", { anima: false }); }, [estado, me]);
+
   const bloqueado = <ErrorScreen kind="permissao" />;
   return (
     <ToastProvider>
@@ -52,7 +57,8 @@ export function App() {
       {estado === "erro" && (!navigator.onLine ? <ErrorScreen kind="offline" />
         : <div style={{ padding: 24 }}><ErrorBox msg={erro} onRetry={carregar} /></div>)}
       {estado === "fora" && <Login aviso={erro} aoEntrar={carregar} />}
-      {estado === "dentro" && me && (
+      {estado === "dentro" && me?.trocar_senha && <CriarSenha nome={me.nome} aoSalvar={carregar} />}
+      {estado === "dentro" && me && !me.trocar_senha && (
         <MeCtx.Provider value={me}>
           <Router>
             <Suspense fallback={null}>

@@ -49,17 +49,20 @@ RH e Financeiro foram definidos aqui como proposta (a documentação deixava em 
 
 ## Rodar local
 ```bash
-npm install
+npm ci --include=dev   # o .npmrc pula as ferramentas de montar (vite, typescript) na Shard
 cp .env.example .env   # DATABASE_URL de um Postgres local (DATABASE_SSL=false) e o hash da senha
 npm run build && node --env-file=.env server.mjs   # app + API em http://localhost:80 (ou PORT)
 ```
 Preview com dados de exemplo (sem Supabase): `npm run build:demo` e abrir `dist-demo/index.html` num servidor estático.
 
 ## Publicar na Shard Cloud
-1. `npm run build` e enviar a pasta `dist/` junto (a Shard roda `node server.mjs`; o `dist/` já vai no repositório).
+1. **Regra:** mudou o código da tela, rode `npm run build` e commite o `dist/` junto. A Shard **não monta** o app: só roda `node server.mjs` (montar a cada subida chegava a 368 MB de pico em 512 MB; só rodando fica em ~60 MB).
 2. Aplicação Node a partir deste repositório, branch `main` (`.shardcloud`: `MAIN=server.mjs`, 512 MB).
-3. Variáveis no painel: as do `.env.example` (`DATABASE_URL`, `DATABASE_SSL`, `ADMIN_*`, `NODE_ENV`).
-4. Conferir nos logs `Banco: aplicado 001_inicial.sql` e `Admin Master criado`, abrir `/health` (deve responder `ok`, já testando o banco) e entrar.
+3. Comando de início no painel: `node server.mjs` (sem `npm run build`).
+4. Variáveis no painel: as do `.env.example` (`DATABASE_URL`, `DATABASE_SSL`, `ADMIN_*`, `NODE_ENV`, `APP_SECRET`; `SMTP_*` para o código de senha por e-mail).
+5. Conferir nos logs `Banco: aplicado ...` e a versão, abrir `/health` (JSON com `"banco": true`; 503 se o banco cair) e entrar.
+
+Testes de API (Postgres local): `TESTE_DB=postgres://... npm run test:api`. Mapa de dados (LGPD): `docs/dados.md`.
 
 ## Pendências conhecidas
 - Coletor: falta o envio automático do PDF diário para o app (hoje o upload é pela tela Importar) e o `diario.js` às 00:05.

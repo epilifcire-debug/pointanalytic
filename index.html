@@ -16,18 +16,28 @@
     <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@500;600&display=swap" rel="stylesheet" />
   </head>
   <body>
-    <div id="splash" aria-hidden="true"><img src="logo.png" alt="" width="120" height="120" /></div>
+    <!-- Abertura ao abrir já logado (padrão EFCsys): só CSS, aparece depois de 300 ms e oferece "Tentar de novo" aos 10 s.
+         Some com abrirApp("persiana") quando o painel monta (ou sem animação no login e nas telas de erro). -->
+    <style>
+      #abertura { --transicao: #13243b; --transicao-borda: #20d7ff; --abertura-texto: #e8f1fb;
+        position: fixed; inset: 0; z-index: 2147483000; overflow: hidden; visibility: hidden; animation: abertura-mostra 0s .3s forwards; }
+      #abertura .abertura-corpo { position: absolute; inset: 0; z-index: 1; display: grid; place-content: center; justify-items: center; gap: 24px;
+        padding: 24px; background: var(--transicao); color: var(--abertura-texto); font: 500 16px/1.5 Barlow, system-ui, sans-serif; text-align: center; }
+      #abertura img { width: min(120px, 36vw); height: auto; animation: abertura-pulsa 1.6s ease-in-out infinite; }
+      #abertura .abertura-demora { margin: 0; visibility: hidden; animation: abertura-mostra 0s 10s forwards; color: #93a8c0; }
+      #abertura a { display: inline-block; padding: 10px 20px; margin-top: 12px; color: #02131f; background: #20d7ff; border-radius: 10px; text-decoration: none; font-weight: 600; }
+      #abertura a:focus-visible { outline: 3px solid var(--transicao-borda); outline-offset: 3px; }
+      @keyframes abertura-mostra { to { visibility: visible; } }
+      @keyframes abertura-pulsa { 50% { opacity: .55; } }
+      @media (prefers-reduced-motion: reduce) { #abertura img { animation: none; } }
+    </style>
+    <div id="abertura">
+      <div class="abertura-corpo">
+        <img src="/logo.png" alt="Abrindo o Point Analytics" width="120" height="120" />
+        <p class="abertura-demora">Está demorando mais que o normal.<br />Confira a internet.<br /><a href="">Tentar de novo</a></p>
+      </div>
+    </div>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
-    <script>
-      // se o app não montar em 6s, troca o splash por uma mensagem em vez de congelar
-      setTimeout(function () {
-        var r = document.getElementById("root");
-        if (r && !r.children.length) {
-          var s = document.getElementById("splash");
-          if (s) s.innerHTML = '<div style="text-align:center;font-family:Barlow,sans-serif;padding:24px;color:#E8F1FB"><img src="logo.png" width="88" height="88" alt=""><p style="margin:16px 0 12px">Não foi possível abrir o Point Analytics.</p><button onclick="location.reload()" style="min-height:44px;padding:0 20px;border-radius:10px;border:0;background:#20D7FF;color:#02131F;font:inherit;font-weight:600;cursor:pointer">Tentar de novo</button></div>';
-        }
-      }, 6000);
-    </script>
   </body>
 </html>

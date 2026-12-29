@@ -8,6 +8,7 @@ import { pode, useMe } from "../lib/session";
 import { PAPEIS } from "../lib/types";
 import { iniciais } from "../lib/format";
 import { IconBtn } from "./ui";
+import { abrirApp } from "../lib/transicoes-login";
 
 const LOGO = `${import.meta.env.BASE_URL}logo.png`;
 // páginas analíticas levam os filtros da URL junto
@@ -19,6 +20,7 @@ export function Layout() {
   const [menu, setMenu] = useState(false);
   const [online, setOnline] = useState(navigator.onLine);
   useEffect(() => setMenu(false), [pathname]);
+  useEffect(() => { abrirApp("persiana"); }, []); // moldura do painel na tela: a abertura recua
   useEffect(() => {
     const on = () => setOnline(navigator.onLine);
     addEventListener("online", on); addEventListener("offline", on);

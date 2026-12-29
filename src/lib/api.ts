@@ -18,7 +18,7 @@ async function chamar<T>(metodo: string, caminho: string, corpo?: unknown): Prom
   }
   const dados = r.headers.get("content-type")?.includes("json") ? await r.json() : null;
   if (!r.ok) {
-    if (r.status === 401 && !/^\/api\/(entrar|etapa|duas-etapas\/(iniciar|ativar))/.test(caminho)) avisar(false); // sessão caiu: volta para o login
+    if (r.status === 401 && !/^\/api\/(entrar|senha\/|etapa|duas-etapas\/(iniciar|ativar))/.test(caminho)) avisar(false); // sessão caiu: volta para o login
     throw Object.assign(new Error(dados?.erro ?? `Erro ${r.status}.`), { status: r.status });
   }
   return dados as T;
@@ -52,6 +52,9 @@ export const api: Api = {
   aoMudarSessao(cb) { ouvintes.add(cb); return () => { ouvintes.delete(cb); }; },
   me: () => get("/api/me"),
   async trocarMinhaSenha(senha) { await post("/api/minha-senha", { senha }); },
+  async pedirCodigo(login) { await post("/api/senha/pedir", { login }); },
+  async verificarCodigo(login, codigo) { await post("/api/senha/verificar", { login, codigo }); },
+  async confirmarCodigo(login, codigo, senha) { await post("/api/senha/confirmar", { login, codigo, senha }); },
 
   vendas: (ini, fim) => get(`/api/vendas?${qs({ ini, fim })}`),
   pagamentos: (data, op) => get(`/api/pagamentos?${qs({ data, op })}`),
@@ -83,7 +86,7 @@ export const api: Api = {
   async excluirImportacao(imp) { await chamar("DELETE", `/api/importacoes/${imp.id}`); },
 
   usuarios: () => get("/api/usuarios"),
-  async criarUsuario(nome, login, senha, papel) { await post("/api/usuarios", { nome, login, senha, papel }); },
-  async editarUsuario(id, nome, papel, ativo) { await chamar("PATCH", `/api/usuarios/${id}`, { nome, papel, ativo }); },
-  async trocarSenha(id, senha) { await post(`/api/usuarios/${id}/senha`, { senha }); },
+  async criarUsuario(nome, login, email, papel) { return (await post<{ provisoria: string }>("/api/usuarios", { nome, login, email, papel })).provisoria; },
+  async editarUsuario(id, nome, email, papel, ativo) { await chamar("PATCH", `/api/usuarios/${id}`, { nome, email, papel, ativo }); },
+  async trocarSenha(id) { return (await post<{ provisoria: string }>(`/api/usuarios/${id}/senha`)).provisoria; },
 };

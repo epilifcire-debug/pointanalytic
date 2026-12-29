@@ -2,6 +2,7 @@
 import { q, tx } from "./db.mjs";
 import { ativarCadastro, confirmarEtapa, cookie, COOKIE_ETAPA, de, encerrarOutrasSessoes, entrar, etapaAberta, gerarHash, iniciarCadastro, sair, usuarioDaSessao } from "./auth.mjs";
 import { ErroDuasEtapas } from "./duasEtapas.mjs";
+import { confirmarCodigo, novaProvisoria, pedirCodigo, verificarCodigo } from "./codigo.mjs";
 
 const PAPEIS = ["master", "financeiro", "rh", "leitura"];
 const OPS = ["PRECAJU", "SHOWS"];
@@ -16,6 +17,12 @@ const exigir = (u, papeis) => { if (!papeis.includes(u.papel)) throw new Erro(40
 const data = (v, campo = "data") => { if (!/^\d{4}-\d{2}-\d{2}$/.test(String(v ?? ""))) throw new Erro(400, `Informe ${campo} no formato AAAA-MM-DD.`); return v; };
 const op = (v) => { if (!OPS.includes(v)) throw new Erro(400, "Operação inválida."); return v; };
 const uuid = (v) => { if (!/^[0-9a-f-]{36}$/i.test(String(v ?? ""))) throw new Erro(400, "Identificador inválido."); return v; };
+const email = (v) => {
+  const e = String(v ?? "").trim().toLowerCase();
+  if (!e) return null;
+  if (e.length > 200 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)) throw new Erro(400, "E-mail inválido.");
+  return e;
+};
 const texto = (v, min, msg) => { const t = String(v ?? "").trim(); if (t.length < min) throw new Erro(400, msg); return t.slice(0, 200); };
 
 function lerCorpo(req, limite) {
@@ -70,10 +77,22 @@ const rotas = {
   },
   "POST /api/sair": async (req) => { await sair(req); return new Resp(200, { ok: true }, { "Set-Cookie": cookie(req, "", 0) }); },
   "GET /api/me": async (_req, u) => u,
+  // recuperar senha por código no e-mail (sem sessão; resposta do pedido é sempre a mesma)
+  "POST /api/senha/pedir": async (req) => { const { login } = await json(req); await pedirCodigo(ip(req), login); return { ok: true }; },
+  "POST /api/senha/verificar": async (req) => {
+    const { login, codigo } = await json(req);
+    const r = await verificarCodigo(login, codigo);
+    return r.ok ? r : new Resp(400, r);
+  },
+  "POST /api/senha/confirmar": async (req) => {
+    const { login, codigo, senha } = await json(req);
+    const r = await confirmarCodigo(login, codigo, senha);
+    return r.ok ? r : new Resp(400, r);
+  },
   "POST /api/minha-senha": async (req, u) => {
     const { senha } = await json(req);
     if (String(senha ?? "").length < 8) throw new Erro(400, "A senha precisa ter pelo menos 8 caracteres.");
-    await q(`UPDATE ${S}.usuarios SET senha_hash = $1 WHERE id = $2`, [gerarHash(senha), u.id]);
+    await q(`UPDATE ${S}.usuarios SET senha_hash = $1, senha_provisoria_ate = null WHERE id = $2`, [gerarHash(senha), u.id]);
     await encerrarOutrasSessoes(req, u.id);
     await de.limparEtapas({ query: q }, u.id); // etapas abertas com a senha antiga deixam de valer
     return { ok: true };
@@ -221,11 +240,11 @@ const rotas = {
     const nome = texto(b.nome, 2, "Informe o nome.");
     const login = texto(b.login, 2, "Informe o usuário ou e-mail de login.").toLowerCase().replace(/\s+/g, ".");
     if (!/^[a-z0-9._%+\-@]+$/.test(login)) throw new Erro(400, "Login inválido. Use letras, números, ponto ou hífen, ou um e-mail.");
-    if (String(b.senha ?? "").length < 8) throw new Erro(400, "A senha precisa ter pelo menos 8 caracteres.");
     if (!PAPEIS.includes(b.papel)) throw new Erro(400, "Perfil inválido.");
-    await q(`INSERT INTO ${S}.usuarios (nome, login, email, senha_hash, papel) VALUES ($1, $2, $3, $4, $5)`,
-      [nome, login, login.includes("@") ? login : null, gerarHash(b.senha), b.papel]);
-    return new Resp(201, { ok: true });
+    const provisoria = novaProvisoria();
+    await q(`INSERT INTO ${S}.usuarios (nome, login, email, senha_hash, papel, senha_provisoria_ate) VALUES ($1, $2, $3, $4, $5, now() + interval '48 hours')`,
+      [nome, login, email(b.email) ?? (login.includes("@") ? login : null), gerarHash(provisoria), b.papel]);
+    return new Resp(201, { provisoria });
   },
   "PATCH /api/usuarios/:id": async (req, u, _p, id) => {
     exigir(u, ["master"]);
@@ -233,24 +252,23 @@ const rotas = {
     if (!PAPEIS.includes(b.papel)) throw new Erro(400, "Perfil inválido.");
     if (id === u.id && (b.papel !== "master" || !b.ativo)) throw new Erro(400, "Você não pode tirar o próprio acesso de Admin Master.");
     await tx(async (c) => {
-      const r = await c.query(`UPDATE ${S}.usuarios SET nome = $2, papel = $3, ativo = $4 WHERE id = $1`, [uuid(id), texto(b.nome, 2, "Informe o nome."), b.papel, !!b.ativo]);
+      const r = await c.query(`UPDATE ${S}.usuarios SET nome = $2, papel = $3, ativo = $4, email = $5 WHERE id = $1`, [uuid(id), texto(b.nome, 2, "Informe o nome."), b.papel, !!b.ativo, email(b.email)]);
       if (!r.rowCount) throw new Erro(404, "Usuário não encontrado.");
       if (!b.ativo) await c.query(`DELETE FROM ${S}.sessoes WHERE usuario_id = $1`, [id]); // desativado sai na hora
       if (!b.ativo) await de.limparEtapas(c, id);
     });
     return { ok: true };
   },
-  "POST /api/usuarios/:id/senha": async (req, u, _p, id) => {
+  "POST /api/usuarios/:id/senha": async (_req, u, _p, id) => {
     exigir(u, ["master"]);
-    const { senha } = await json(req);
-    if (String(senha ?? "").length < 8) throw new Erro(400, "A senha precisa ter pelo menos 8 caracteres.");
-    const r = await q(`UPDATE ${S}.usuarios SET senha_hash = $2 WHERE id = $1`, [uuid(id), gerarHash(senha)]);
-    if (!r.rowCount) throw new Erro(404, "Usuário não encontrado.");
+    const provisoria = novaProvisoria();
     await tx(async (c) => {
+      const r = await c.query(`UPDATE ${S}.usuarios SET senha_hash = $2, senha_provisoria_ate = now() + interval '48 hours' WHERE id = $1`, [uuid(id), gerarHash(provisoria)]);
+      if (!r.rowCount) throw new Erro(404, "Usuário não encontrado.");
       await c.query(`DELETE FROM ${S}.sessoes WHERE usuario_id = $1`, [id]);
       await de.limparEtapas(c, id);
     });
-    return { ok: true };
+    return { provisoria }; // mostrada uma vez para o Master; não fica em lugar nenhum
   },
   // Master apaga o cadastro do autenticador de outro Master (perdeu o celular e os códigos de reserva)
   "POST /api/usuarios/:id/zerar-duas-etapas": async (_req, u, _p, id) => {
@@ -268,7 +286,8 @@ const rotas = {
 };
 
 // sem sessão: login e as etapas que vêm logo depois da senha (iniciar/ativar também servem ao Perfil e conferem a sessão por dentro)
-const PUBLICAS = new Set(["POST /api/entrar", "POST /api/sair", "GET /api/etapa", "POST /api/etapa/confirmar", "POST /api/duas-etapas/iniciar", "POST /api/duas-etapas/ativar"]);
+const PUBLICAS = new Set(["POST /api/senha/pedir", "POST /api/senha/verificar", "POST /api/senha/confirmar", "POST /api/entrar", "POST /api/sair", "GET /api/etapa", "POST /api/etapa/confirmar", "POST /api/duas-etapas/iniciar", "POST /api/duas-etapas/ativar"]);
+const SO_COM_PROVISORIA = new Set(["GET /api/me", "POST /api/minha-senha", "POST /api/sair"]);
 // casa "METODO /caminho" com rotas fixas ou com :id
 const tabela = Object.entries(rotas).map(([k, fn]) => {
   const [metodo, caminho] = k.split(" ");
@@ -296,6 +315,8 @@ export async function api(req, res, url, cabecalhos) {
       throw new Erro(403, "Origem não permitida.");
     const u = rota.publica ? null : await usuarioDaSessao(req);
     if (!rota.publica && !u) throw new Erro(401, "Sua sessão expirou. Entre de novo.");
+    // entrou com senha provisória: só cria a senha nova (ou sai) antes de usar o resto
+    if (u?.trocar_senha && !SO_COM_PROVISORIA.has(`${req.method} ${url.pathname}`)) throw new Erro(403, "Crie a sua senha nova antes de continuar.");
     const id = url.pathname.match(rota.re)?.[1];
     const r = await rota.fn(req, u, url.searchParams, id, res);
     if (r === null) return; // a rota já respondeu (PDF)

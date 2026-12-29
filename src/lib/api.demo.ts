@@ -118,6 +118,10 @@ export const api: Api = {
   aoMudarSessao(cb) { ouvintes.push(cb); return () => ouvintes.splice(ouvintes.indexOf(cb), 1); },
   me: () => espera(ME),
   async trocarMinhaSenha() {},
+  // recuperar senha no preview: qualquer login recebe o código 123456 (nada é enviado)
+  async pedirCodigo() { await espera(null); },
+  async verificarCodigo(_l, c) { await espera(null); if (c !== "123456") throw new Error("Código incorreto. No preview, use 123456."); },
+  async confirmarCodigo() { await espera(null); },
   // duas etapas no preview: código 123456; o QR é só ilustração
   async etapaAberta() { return null; },
   async confirmarEtapa(c) { if (c.replace(/\D/g, "") !== "123456") throw new Error("Código incorreto ou já usado. Espere o próximo código."); },
@@ -163,7 +167,7 @@ export const api: Api = {
   linkPdf: () => "#",
   async excluirImportacao(imp) { importacoes.splice(importacoes.indexOf(importacoes.find((i) => i.id === imp.id)!), 1); },
   usuarios: () => espera(usuarios),
-  async criarUsuario(nome, login, _s, papel) { usuarios.push({ id: `u${++n}`, nome, login, email: login.includes("@") ? login : null, papel, ativo: true }); },
-  async editarUsuario(id, nome, papel, ativo) { Object.assign(usuarios.find((u) => u.id === id)!, { nome, papel, ativo }); },
-  async trocarSenha() {},
+  async criarUsuario(nome, login, email, papel) { usuarios.push({ id: `u${++n}`, nome, login, email: email || (login.includes("@") ? login : null), papel, ativo: true }); return "482913"; },
+  async editarUsuario(id, nome, email, papel, ativo) { Object.assign(usuarios.find((u) => u.id === id)!, { nome, email: email || null, papel, ativo }); },
+  async trocarSenha() { return "175204"; },
 };

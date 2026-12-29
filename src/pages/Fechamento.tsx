@@ -9,7 +9,7 @@ import { baixarCsv } from "../lib/csv";
 import { brl, dataBR, dataHoraBR, mensagemErro } from "../lib/format";
 import { OPERACOES, type PagamentoEventoRow } from "../lib/types";
 import { Btn, Confirm, ErrorBox, useToast } from "../components/ui";
-import { Cabecalho, Carregando } from "../components/Blocos";
+import { Cabecalho, Carregando, NumeroRola } from "../components/Blocos";
 
 export function SeletorDia({ data, op, set }: ReturnType<typeof useDiaOperacao>) {
   return (
@@ -85,6 +85,7 @@ export default function Fechamento() {
   const evento = eventosComRelatorio.find((e) => e === sp.get("ev")) ?? null;
   const escolherEvento = (e: string | null) => setSp((a) => { const n = new URLSearchParams(a); if (e) n.set("ev", e); else n.delete("ev"); return n; }, { replace: true });
   const [confirmar, setConfirmar] = useState<"fechar" | "reabrir" | null>(null);
+  const [acabouDeFechar, setAcabouDeFechar] = useState(false); // o canhoto só rasga na hora de fechar, não ao abrir a tela
   const nomeOp = OPERACOES.find((o) => o.id === dia.op)!.nome;
 
   const corpo = () => {
@@ -125,7 +126,8 @@ export default function Fechamento() {
           </div>
         )}
         <section className="total-topo">
-          <div><span>{evento ? `Total de ${evento.replace(/^[^\p{L}\p{N}]+/u, "")}` : "Total do dia"} · {nomeOp}</span><strong className="num">{brl(f.total)}</strong></div>
+          <div><span>{evento ? `Total de ${evento.replace(/^[^\p{L}\p{N}]+/u, "")}` : "Total do dia"} · {nomeOp}</span><strong className="num"><NumeroRola texto={brl(f.total)} /></strong></div>
+          {fechado && !evento && <SeloFechado anima={acabouDeFechar} />}
           <span className={`status ${confere ? "ok" : "erro"}`}>{confere ? <CheckCircle2 size={16} /> : <AlertTriangle size={16} />}
             {confere ? "Fechamento confere" : `Divergência de ${brl(dif)}`}</span>
           <span className="status neutro">{fechado ? <Lock size={16} /> : <Unlock size={16} />}
@@ -215,6 +217,7 @@ export default function Fechamento() {
           onConfirm={async () => {
             try {
               await (confirmar === "fechar" ? api.fecharDia(dia.data, dia.op) : api.reabrirDia(dia.data, dia.op));
+              setAcabouDeFechar(confirmar === "fechar");
               toast(confirmar === "fechar" ? "Dia fechado." : "Dia reaberto."); await recarregar(true);
             } catch (e) { toast(mensagemErro(e), "error"); }
           }} />}
@@ -228,5 +231,15 @@ export default function Fechamento() {
       <SeletorDia {...dia} />
       {corpo()}
     </>
+  );
+}
+
+/** Selo do dia fechado: um canhoto com visto. Ao fechar na hora, o canhoto rasga no picote e o visto se desenha. */
+function SeloFechado({ anima }: { anima: boolean }) {
+  return (
+    <span className={`selo-fechado${anima ? " rasga" : ""}`} role="img" aria-label="Dia fechado">
+      <span className="selo-corpo">Dia fechado</span>
+      <span className="selo-canhoto"><svg viewBox="0 0 24 24" aria-hidden><path d="M5 12.5l4.5 4.5L19 7.5" /></svg></span>
+    </span>
   );
 }

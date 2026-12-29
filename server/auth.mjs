@@ -11,7 +11,7 @@ const sha = (t) => createHash("sha256").update(t).digest("hex");
 
 // Duas etapas (Google Authenticator) para o Admin Master: ver docs/projetos/duas-etapas.md.
 // Sem APP_SECRET, o segredo vem do endereço do banco (estável e fora do navegador). Trocar invalida os cadastros.
-const segredoApp = (process.env.APP_SECRET || "").length >= 16 ? process.env.APP_SECRET : sha(`point-analytics:${process.env.DATABASE_URL ?? ""}`);
+export const segredoApp = (process.env.APP_SECRET || "").length >= 16 ? process.env.APP_SECRET : sha(`point-analytics:${process.env.DATABASE_URL ?? ""}`);
 export const de = criarDuasEtapas({ prefixo: "point_analytics.", segredoApp, emissor: "Point Analytics", modo: lerModo(process.env.DUAS_ETAPAS) });
 export const ehAdmin = (papel) => papel === "master";
 const db = { query: q }; // leituras fora de transação
@@ -20,6 +20,7 @@ async function criarSessao(c, usuarioId, duasEtapas) {
   const token = randomBytes(32).toString("base64url");
   await c.query(`INSERT INTO point_analytics.sessoes (token_hash, usuario_id, expira_em, duas_etapas) VALUES ($1, $2, now() + interval '${DURACAO_DIAS} days', $3)`, [sha(token), usuarioId, duasEtapas]);
   await c.query("DELETE FROM point_analytics.sessoes WHERE expira_em < now()");
+  await c.query("DELETE FROM point_analytics.login_tentativas WHERE atualizado_em < now() - interval '1 day' AND (bloqueado_ate IS NULL OR bloqueado_ate < now())");
   return { token, maxAge: DURACAO_DIAS * 86400 };
 }
 
@@ -50,7 +51,7 @@ async function bloqueado(chaves) {
 }
 async function registrarErro(chave, limite) {
   await q(`INSERT INTO point_analytics.login_tentativas (chave, tentativas) VALUES ($1, 1)
-           ON CONFLICT (chave) DO UPDATE SET
+           ON CONFLICT (chave) DO UPDATE SET atualizado_em = now(),
              tentativas = CASE WHEN point_analytics.login_tentativas.bloqueado_ate < now() THEN 1 ELSE point_analytics.login_tentativas.tentativas + 1 END,
              bloqueado_ate = CASE WHEN (CASE WHEN point_analytics.login_tentativas.bloqueado_ate < now() THEN 1 ELSE point_analytics.login_tentativas.tentativas + 1 END) >= $2
                                   THEN now() + interval '15 minutes' ELSE NULL END`, [chave, limite]);
@@ -61,7 +62,7 @@ export async function entrar(ip, login, senha, aceitaEtapas) {
   const chaves = [`ip:${ip}`, ...(l ? [`login:${l}`] : [])];
   if (await bloqueado(chaves)) return { erro: "Muitas tentativas. Tente de novo em alguns minutos." };
 
-  const u = l ? (await q("SELECT id, senha_hash, ativo, papel FROM point_analytics.usuarios WHERE login = $1 OR lower(email) = $1 LIMIT 1", [l])).rows[0] : null;
+  const u = l ? (await q("SELECT id, senha_hash, ativo, papel, senha_provisoria_ate < now() AS provisoria_vencida FROM point_analytics.usuarios WHERE login = $1 OR lower(email) = $1 LIMIT 1", [l])).rows[0] : null;
   // confere a senha mesmo sem usuário, para o tempo de resposta não entregar quais logins existem
   const ok = confereHash(senha, u?.senha_hash ?? "scrypt:00:00") && !!u;
   if (!ok) {
@@ -70,6 +71,7 @@ export async function entrar(ip, login, senha, aceitaEtapas) {
     return { erro: "Usuário ou senha não conferem. Confira e tente de novo." };
   }
   if (!u.ativo) return { erro: "Seu acesso está desativado. Fale com o Admin Master." };
+  if (u.provisoria_vencida) return { erro: "Esta senha provisória venceu (vale 48 horas). Peça outra ao Admin Master." };
   await q("DELETE FROM point_analytics.login_tentativas WHERE chave = ANY($1)", [chaves]);
   const cadastrado = await de.cadastrado(db, u.id);
   if (de.cobrado(ehAdmin(u.papel), cadastrado)) {
@@ -150,7 +152,7 @@ const tokenDoCookie = (req) => (req.headers.cookie || "").split(/;\s*/).find((c)
 export async function usuarioDaSessao(req) {
   const t = tokenDoCookie(req);
   if (!t) return null;
-  const { rows } = await q(`SELECT u.id, u.nome, u.login, u.email, u.papel, s.duas_etapas,
+  const { rows } = await q(`SELECT u.id, u.nome, u.login, u.email, u.papel, s.duas_etapas, u.senha_provisoria_ate IS NOT NULL AS trocar_senha,
                               EXISTS (SELECT 1 FROM point_analytics.duas_etapas d WHERE d.user_id = u.id::text AND d.ativo_em IS NOT NULL) AS cadastrado
                             FROM point_analytics.sessoes s
                             JOIN point_analytics.usuarios u ON u.id = s.usuario_id

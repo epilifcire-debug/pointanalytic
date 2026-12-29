@@ -53,6 +53,7 @@ export default function Financeiro() {
             <span className={`status ${ck ? "ok" : "neutro"}`}>{ck ? <CheckCircle2 size={16} /> : <Circle size={16} />}{ck ? "Conferido" : "A conferir"}</span>
           </div>
           <h2 className="conf-nome">{atual.nome}</h2>
+          {ck && <span className="carimbo" key={atual.id} aria-hidden>Conferido</span>}
           {atual.brutos.length > 0 && <p className="muted">No PDF: {atual.brutos.join(", ")}</p>}
           <dl className="conf-formas">
             {FORMAS.filter((x) => x.id !== "OUTROS" || atual.valores.OUTROS).map((x) => (

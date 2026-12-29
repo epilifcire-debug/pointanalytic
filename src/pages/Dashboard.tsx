@@ -1,8 +1,9 @@
+import type { CSSProperties } from "react";
 import { useVendas } from "../lib/filtros";
 import { agrupar, soma } from "../lib/calc";
 import { brl, dataBR, pct, qtd } from "../lib/format";
 import { FiltrosBar } from "../components/Filtros";
-import { Barras, Cabecalho, Estado } from "../components/Blocos";
+import { Barras, Cabecalho, Estado, NumeroRola } from "../components/Blocos";
 
 export function Dashboard() {
   const v = useVendas();
@@ -24,11 +25,11 @@ export function Dashboard() {
           return (
             <>
               <section className="ticket kpis" aria-label="Resumo">
-                <div className="kpi"><span>Total vendido</span><strong className="num">{brl(total)}</strong></div>
+                <div className="kpi"><span>Total vendido</span><strong className="num"><NumeroRola texto={brl(total)} /></strong></div>
                 <div className="picote v" aria-hidden />
-                <div className="kpi"><span>Ingressos</span><strong className="num">{qtd(ingressos)}</strong><small>ticket médio {brl(ingressos ? total / ingressos : 0)}</small></div>
+                <div className="kpi"><span>Ingressos</span><strong className="num"><NumeroRola texto={qtd(ingressos)} /></strong><small>ticket médio {brl(ingressos ? total / ingressos : 0)}</small></div>
                 <div className="picote v" aria-hidden />
-                <div className="kpi"><span>Eventos com venda</span><strong className="num">{eventos.length}</strong></div>
+                <div className="kpi"><span>Eventos com venda</span><strong className="num"><NumeroRola texto={String(eventos.length)} /></strong></div>
                 <div className="picote v" aria-hidden />
                 <div className="kpi"><span>Mais vendido (qtd)</span><strong className="kpi-nome">{porQtd.chave}</strong><small className="num">{qtd(porQtd.qtd)} ingressos</small></div>
               </section>
@@ -52,9 +53,9 @@ export function Dashboard() {
                 <section className="card">
                   <h2>Vendas por dia</h2>
                   <div className="colunas" role="img" aria-label={`Receita diária, maior dia ${dataBR(melhorDia.chave)}`}>
-                    {dias.map((d) => (
+                    {dias.map((d, n) => (
                       <div key={d.chave} className="col" title={`${dataBR(d.chave)}: ${brl(d.valor)}`}>
-                        <span className="col-fill" style={{ transform: `scaleY(${d.valor / maxDia})` }} />
+                        <span className="col-fill" style={{ transform: `scaleY(${d.valor / maxDia})`, "--i": n } as CSSProperties} />
                         <small>{d.chave.slice(8)}</small>
                       </div>
                     ))}

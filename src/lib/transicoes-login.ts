@@ -121,3 +121,32 @@ export function transicaoTela(tipo: TipoTransicao, onMeio: () => unknown, { core
   document.body.appendChild(tela);
   return transicaoTroca(tela, { tipo: tipo === "virar" ? "iris" : tipo, onMeio, origem }).finally(() => tela.remove());
 }
+
+/** Abertura do app já logado: a camada #abertura do index.html recua com a segunda metade da transição, já no painel.
+ *  anima=false (login, telas de erro) tira a camada na hora. Se o app abriu em menos de 300 ms, ela nem apareceu. */
+export function abrirApp(tipo: TipoTransicao, { anima = true, duracao = 650 }: { anima?: boolean; duracao?: number } = {}): Promise<boolean> {
+  const tela = document.getElementById("abertura");
+  if (!tela || tela.dataset.saindo) return Promise.resolve(false);
+  const apareceu = getComputedStyle(tela).visibility === "visible";
+  if (!anima || !apareceu || matchMedia("(prefers-reduced-motion: reduce)").matches) { tela.remove(); return Promise.resolve(true); }
+  tela.dataset.saindo = "1";
+  tela.style.pointerEvents = "none"; // a pessoa já pode tocar no painel
+  if (tipo === "virar") tipo = "iris";
+  const n = tipo === "persiana" ? 7 : 32, lin = Array.from({ length: n }, (_, i) => i / (n - 1));
+  const off = tipo === "persiana" ? lin : rowOffsets(n);
+  const est: Estado = { spread: tipo === "persiana" ? 0.5 : 0.38, oa: off, ob: off, origem: { x: 50, y: 50 } };
+  const corpo = tela.querySelector<HTMLElement>(".abertura-corpo")!;
+  const borda = camada(tela, "transicao-borda", "--transicao-borda", 0);
+  return new Promise((resolve) => {
+    let t0: number | undefined;
+    requestAnimationFrame(function quadro(agora) {
+      t0 ??= agora;
+      const t = 0.5 + clamp((agora - t0) / duracao) / 2;
+      corpo.style.clipPath = forma(tipo, t, 0, est);
+      borda.style.clipPath = forma(tipo, t, 0.007, est);
+      if (t < 1) { requestAnimationFrame(quadro); return; }
+      tela.remove();
+      resolve(true);
+    });
+  });
+}

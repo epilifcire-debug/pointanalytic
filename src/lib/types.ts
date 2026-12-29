@@ -10,7 +10,7 @@ export const PAPEIS: Record<Papel, string> = {
   master: "Admin Master", financeiro: "Admin Financeiro", rh: "Admin RH", leitura: "Consulta",
 };
 
-export type Me = { id: string; nome: string; login: string; email: string | null; papel: Papel; duas_etapas_ativo?: boolean };
+export type Me = { id: string; nome: string; login: string; email: string | null; papel: Papel; duas_etapas_ativo?: boolean; trocar_senha?: boolean };
 export type Etapa = "codigo" | "cadastrar";
 export type QrAutenticador = { endereco: string; chave: string; svg: string };
 export type ResumoDuasEtapas = { ativo: boolean; reserva: number; modo: "opcional" | "obrigatoria" | "desligada"; cadastrados: string[] };
@@ -63,6 +63,9 @@ export interface Api {
   aoMudarSessao(cb: (logado: boolean) => void): () => void;
   me(): Promise<Me>;
   trocarMinhaSenha(senha: string): Promise<void>;
+  pedirCodigo(login: string): Promise<void>;
+  verificarCodigo(login: string, codigo: string): Promise<void>;
+  confirmarCodigo(login: string, codigo: string, senha: string): Promise<void>;
 
   vendas(ini: string, fim: string): Promise<VendaRow[]>;
   pagamentos(data: string, operacao: Operacao): Promise<PagamentoRow[]>;
@@ -86,7 +89,7 @@ export interface Api {
   excluirImportacao(imp: Importacao): Promise<void>;
 
   usuarios(): Promise<UsuarioRow[]>;
-  criarUsuario(nome: string, login: string, senha: string, papel: Papel): Promise<void>;
-  editarUsuario(id: string, nome: string, papel: Papel, ativo: boolean): Promise<void>;
-  trocarSenha(id: string, senha: string): Promise<void>;
+  criarUsuario(nome: string, login: string, email: string, papel: Papel): Promise<string>; // devolve a senha provisória
+  editarUsuario(id: string, nome: string, email: string, papel: Papel, ativo: boolean): Promise<void>;
+  trocarSenha(id: string): Promise<string>; // nova senha provisória
 }

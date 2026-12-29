@@ -1,4 +1,5 @@
-import { Component, type ReactNode } from "react";
+import { Component, useEffect, type ReactNode } from "react";
+import { abrirApp } from "../lib/transicoes-login";
 
 const TEXTOS = {
   "404": { codigo: "404", titulo: "Esta página não existe", texto: "O endereço pode ter mudado ou sido digitado errado. Volte ao painel e siga pelo menu.", acao: "Voltar ao painel" },
@@ -11,6 +12,7 @@ export type TipoErro = keyof typeof TEXTOS;
 /** Tela de erro com a identidade do app: um ingresso "não validado", com o código no canhoto. */
 export function ErrorScreen({ kind, detalhe }: { kind: TipoErro; detalhe?: string }) {
   const t = TEXTOS[kind];
+  useEffect(() => { abrirApp("persiana", { anima: false }); }, []);
   const agir = () => (kind === "erro" || kind === "offline" ? location.reload() : location.assign("/"));
   return (
     <main className="erro-tela">

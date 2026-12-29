@@ -48,6 +48,15 @@ export default function Perfil() {
           <Btn type="submit" className="btn btn-primary" loading={loading}>Salvar senha</Btn>
         </form>
         {me.papel === "master" && <CartaoDuasEtapas ativo={!!me.duas_etapas_ativo} />}
+        <section className="card">
+          <h2>Seus dados no app</h2>
+          <ul className="insights">
+            <li>Guardamos só <b>nome, login, e-mail</b> (se você informar) e o seu <b>perfil de acesso</b>, para você entrar e receber o código de senha.</li>
+            <li>A senha e a sessão ficam embaralhadas: ninguém consegue ler.</li>
+            <li>O endereço de internet das tentativas de login fica um dia, só para travar quem tenta adivinhar senha.</li>
+            <li>Para desativar ou apagar sua conta, fale com o Admin Master.</li>
+          </ul>
+        </section>
       </div>
     </>
   );
