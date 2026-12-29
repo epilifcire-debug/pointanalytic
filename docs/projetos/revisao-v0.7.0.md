@@ -18,5 +18,10 @@ Bot de WhatsApp; código automático ao criar conta com e-mail; mudar papéis ou
 ## Riscos
 CSP bloquear algo (leitor de PDF): `worker-src 'self' blob:`, `wasm-unsafe-eval`; testar Importar. Shard copiar só parte dos arquivos no deploy (aconteceu no Wine): conferir arquivo a arquivo depois.
 
+Quem sabe o login de alguém consegue gastar o código dessa pessoa (5 erros) e os 3 pedidos da hora: não vaza nada, só atrasa a recuperação por uma hora; aceito por ser app interno com poucos usuários.
+
+## Revisão (revisor sem memória, 29/12)
+Bloqueio corrigido: quem recuperava a senha com o login travado por erros ficava preso no formulário. Agora o código apaga as travas da conta e da origem, e se o login logo depois falhar a tela volta para "entrar" com "Senha criada". Ajustes feitos: pedido responde antes de procurar a conta (tempo igual), origem acima do limite não grava linha, códigos com mais de 1 dia são apagados, trocar senha pelo Perfil ou provisória invalida o código pendente, sessão com provisória vencida cai, edição sem o campo e-mail (app antigo) mantém o e-mail, login tem preferência sobre e-mail igual, `garantirMaster` limpa provisória. Mantido: origem = cadeia inteira do X-Forwarded-For (decisão de 16/12; a trava por conta continua valendo).
+
 ## Testes
 `npm test`, `npm run test:duas-etapas`, teste novo `tests/codigoSenha.test.mjs` em Postgres local (pedir/verificar/confirmar, limites, provisória vencida, rotas bloqueadas). Memória medida no container.

@@ -20,6 +20,7 @@ function descobrir(usuarioId, hash) {
   }
   throw new Error("código não encontrado");
 }
+const pausa = (ms) => new Promise((r) => setTimeout(r, ms)); // o código é gerado logo depois da resposta
 
 test("recuperar senha, provisória e servidor", { skip: !url }, async () => {
   const banco = new pg.Pool({ connectionString: url });
@@ -43,6 +44,7 @@ test("recuperar senha, provisória e servidor", { skip: !url }, async () => {
     // pedido responde igual para conta que não existe
     assert.deepEqual((await a.req("POST", "/api/senha/pedir", { login: "ninguem" })).j, { ok: true });
     assert.deepEqual((await a.req("POST", "/api/senha/pedir", { login: "ERIC@teste.dev" })).j, { ok: true }, "aceita o e-mail, sem diferenciar maiúsculas");
+    await pausa(300);
     let r = await ultimo();
     assert.ok(r && !r.usado && r.tentativas === 0);
     assert.doesNotMatch(r.codigo_hash, /^\d{6}$/, "só o HMAC no banco");
@@ -59,19 +61,28 @@ test("recuperar senha, provisória e servidor", { skip: !url }, async () => {
     assert.equal((await a.req("POST", "/api/entrar", { login: "eric", senha: "senhaforte1", etapas: true })).status, 401);
     assert.equal((await a.req("POST", "/api/entrar", { login: "eric", senha: "senhanova22", etapas: true })).status, 200);
 
+    // errou a senha até travar, recupera pelo código e entra direto
+    await banco.query("DELETE FROM point_analytics.codigos_senha");
+    for (let i = 0; i < 10; i++) await a.req("POST", "/api/entrar", { login: "eric", senha: "errada", etapas: true });
+    assert.match((await a.req("POST", "/api/entrar", { login: "eric", senha: "senhanova22", etapas: true })).j.erro, /Muitas tentativas/);
+    await a.req("POST", "/api/senha/pedir", { login: "eric" }); await pausa(300);
+    const c0 = descobrir(eric, (await ultimo()).codigo_hash);
+    assert.equal((await a.req("POST", "/api/senha/confirmar", { login: "eric", codigo: c0, senha: "senhanova33" })).status, 200);
+    assert.equal((await a.req("POST", "/api/entrar", { login: "eric", senha: "senhanova33", etapas: true })).status, 200, "trava saiu");
+
     // 5 erros matam o código; pedir de novo invalida o anterior
     await banco.query("DELETE FROM point_analytics.codigos_senha");
-    await a.req("POST", "/api/senha/pedir", { login: "eric" });
+    await a.req("POST", "/api/senha/pedir", { login: "eric" }); await pausa(300);
     const c1 = descobrir(eric, (await ultimo()).codigo_hash);
-    await a.req("POST", "/api/senha/pedir", { login: "eric" });
+    await a.req("POST", "/api/senha/pedir", { login: "eric" }); await pausa(300);
     const c2 = descobrir(eric, (await ultimo()).codigo_hash);
     if (c1 !== c2) assert.equal((await a.req("POST", "/api/senha/verificar", { login: "eric", codigo: c1 })).status, 400, "só o último vale");
     const ruim = c2 === "999999" ? "888888" : "999999";
     for (let i = 0; i < 5; i++) await a.req("POST", "/api/senha/verificar", { login: "eric", codigo: ruim });
     assert.match((await a.req("POST", "/api/senha/verificar", { login: "eric", codigo: c2 })).j.erro, /venceu ou foi bloqueado/);
     // limite: 3 por hora por conta (já foram 2 nesta rodada)
-    await a.req("POST", "/api/senha/pedir", { login: "eric" });
-    await a.req("POST", "/api/senha/pedir", { login: "eric" });
+    await a.req("POST", "/api/senha/pedir", { login: "eric" }); await pausa(300);
+    await a.req("POST", "/api/senha/pedir", { login: "eric" }); await pausa(300);
     assert.equal(Number((await banco.query("SELECT count(*) FROM point_analytics.codigos_senha WHERE usuario_id = $1", [eric])).rows[0].count), 3);
 
     // provisória: Master cria conta; quem entra com ela só cria a senha nova
@@ -85,6 +96,10 @@ test("recuperar senha, provisória e servidor", { skip: !url }, async () => {
     assert.equal((await f.req("GET", "/api/me")).j.trocar_senha, false);
     assert.equal((await f.req("GET", "/api/grupos")).status, 200);
 
+    // sem e-mail no pedido (app antigo), a edição mantém o e-mail
+    assert.equal((await a.req("PATCH", `/api/usuarios/${(await banco.query("SELECT id FROM point_analytics.usuarios WHERE login = 'fulano'")).rows[0].id}`, { nome: "Fulano Teste", papel: "financeiro", ativo: true })).status, 200);
+    assert.equal((await banco.query("SELECT email FROM point_analytics.usuarios WHERE login = 'fulano'")).rows[0].email, "fulano@teste.dev");
+
     // redefinir pelo Master: provisória nova, a pessoa sai; vencida não entra
     const id = (await banco.query("SELECT id FROM point_analytics.usuarios WHERE login = 'fulano'")).rows[0].id;
     const rd = await a.req("POST", `/api/usuarios/${id}/senha`, {});
@@ -92,6 +107,12 @@ test("recuperar senha, provisória e servidor", { skip: !url }, async () => {
     assert.equal((await f.req("GET", "/api/me")).status, 401);
     await banco.query("UPDATE point_analytics.usuarios SET senha_provisoria_ate = now() - interval '1 minute' WHERE id = $1", [id]);
     assert.match((await f.req("POST", "/api/entrar", { login: "fulano", senha: rd.j.provisoria, etapas: true })).j.erro, /venceu/);
+    // sessão aberta com a provisória cai quando ela vence
+    const g = aparelho(BASE);
+    await banco.query("UPDATE point_analytics.usuarios SET senha_provisoria_ate = now() + interval '1 hour' WHERE id = $1", [id]);
+    assert.equal((await g.req("POST", "/api/entrar", { login: "fulano", senha: rd.j.provisoria, etapas: true })).status, 200);
+    await banco.query("UPDATE point_analytics.usuarios SET senha_provisoria_ate = now() - interval '1 minute' WHERE id = $1", [id]);
+    assert.equal((await g.req("GET", "/api/me")).status, 401);
     // e-mail opcional e validado na edição
     assert.equal((await a.req("PATCH", `/api/usuarios/${id}`, { nome: "Fulano Teste", email: "nao-e-email", papel: "financeiro", ativo: true })).status, 400);
     assert.equal((await a.req("PATCH", `/api/usuarios/${id}`, { nome: "Fulano Teste", email: "", papel: "financeiro", ativo: true })).status, 200);

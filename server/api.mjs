@@ -2,7 +2,7 @@
 import { q, tx } from "./db.mjs";
 import { ativarCadastro, confirmarEtapa, cookie, COOKIE_ETAPA, de, encerrarOutrasSessoes, entrar, etapaAberta, gerarHash, iniciarCadastro, sair, usuarioDaSessao } from "./auth.mjs";
 import { ErroDuasEtapas } from "./duasEtapas.mjs";
-import { confirmarCodigo, novaProvisoria, pedirCodigo, verificarCodigo } from "./codigo.mjs";
+import { confirmarCodigo, invalidarCodigos, novaProvisoria, pedirCodigo, verificarCodigo } from "./codigo.mjs";
 
 const PAPEIS = ["master", "financeiro", "rh", "leitura"];
 const OPS = ["PRECAJU", "SHOWS"];
@@ -86,7 +86,7 @@ const rotas = {
   },
   "POST /api/senha/confirmar": async (req) => {
     const { login, codigo, senha } = await json(req);
-    const r = await confirmarCodigo(login, codigo, senha);
+    const r = await confirmarCodigo(login, codigo, senha, ip(req));
     return r.ok ? r : new Resp(400, r);
   },
   "POST /api/minha-senha": async (req, u) => {
@@ -94,6 +94,7 @@ const rotas = {
     if (String(senha ?? "").length < 8) throw new Erro(400, "A senha precisa ter pelo menos 8 caracteres.");
     await q(`UPDATE ${S}.usuarios SET senha_hash = $1, senha_provisoria_ate = null WHERE id = $2`, [gerarHash(senha), u.id]);
     await encerrarOutrasSessoes(req, u.id);
+    await invalidarCodigos({ query: q }, u.id);
     await de.limparEtapas({ query: q }, u.id); // etapas abertas com a senha antiga deixam de valer
     return { ok: true };
   },
@@ -252,7 +253,8 @@ const rotas = {
     if (!PAPEIS.includes(b.papel)) throw new Erro(400, "Perfil inválido.");
     if (id === u.id && (b.papel !== "master" || !b.ativo)) throw new Erro(400, "Você não pode tirar o próprio acesso de Admin Master.");
     await tx(async (c) => {
-      const r = await c.query(`UPDATE ${S}.usuarios SET nome = $2, papel = $3, ativo = $4, email = $5 WHERE id = $1`, [uuid(id), texto(b.nome, 2, "Informe o nome."), b.papel, !!b.ativo, email(b.email)]);
+      const r = await c.query(`UPDATE ${S}.usuarios SET nome = $2, papel = $3, ativo = $4, email = CASE WHEN $6 THEN $5 ELSE email END WHERE id = $1`,
+        [uuid(id), texto(b.nome, 2, "Informe o nome."), b.papel, !!b.ativo, email(b.email), b.email !== undefined]); // app antigo não manda o e-mail: mantém
       if (!r.rowCount) throw new Erro(404, "Usuário não encontrado.");
       if (!b.ativo) await c.query(`DELETE FROM ${S}.sessoes WHERE usuario_id = $1`, [id]); // desativado sai na hora
       if (!b.ativo) await de.limparEtapas(c, id);
@@ -267,6 +269,7 @@ const rotas = {
       if (!r.rowCount) throw new Erro(404, "Usuário não encontrado.");
       await c.query(`DELETE FROM ${S}.sessoes WHERE usuario_id = $1`, [id]);
       await de.limparEtapas(c, id);
+      await invalidarCodigos(c, id);
     });
     return { provisoria }; // mostrada uma vez para o Master; não fica em lugar nenhum
   },

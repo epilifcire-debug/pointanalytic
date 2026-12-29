@@ -71,9 +71,15 @@ export function Login({ aviso, aoEntrar }: { aviso?: string; aoEntrar: () => Pro
     if (nova.length < 8) { setErro("A senha precisa ter pelo menos 8 caracteres."); return; }
     if (nova !== conf) { setErro("As duas senhas precisam ser iguais."); return; }
     setLoading(true); setErro("");
-    let etapa;
-    try { await api.confirmarCodigo(login, otp, nova); etapa = await api.entrar(login, nova); }
+    try { await api.confirmarCodigo(login, otp, nova); }
     catch (e2) { setErro(mensagemErro(e2)); setLoading(false); return; }
+    let etapa;
+    try { etapa = await api.entrar(login, nova); }
+    catch (e2) { // a senha já foi trocada: volta para entrar com ela, sem prender a pessoa aqui
+      setLoading(false); setSenha("");
+      transicaoTroca(card.current!, { tipo: TIPO, onMeio: () => { setModo("entrar"); setErro(`Senha criada. ${mensagemErro(e2)}`); } });
+      return;
+    }
     setLoading(false);
     if (etapa) return trocar(etapa); // Admin Master: ainda passa pelo Google Authenticator
     await abrirPainel();
@@ -163,6 +169,7 @@ export function Login({ aviso, aoEntrar }: { aviso?: string; aoEntrar: () => Pro
                     <input id="conf" className="input" type="password" autoComplete="new-password" value={conf} onChange={(e) => { setConf(e.target.value); setErro(""); }} />
                   </div>
                   <Btn type="submit" className="btn btn-primary btn-block" loading={loading}>Salvar e entrar</Btn>
+                  <p className="login-foot"><button type="button" className="login-link" onClick={(e) => trocar("entrar", e)}>Voltar para entrar</button></p>
                 </form>
               )}
             </>

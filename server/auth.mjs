@@ -37,7 +37,7 @@ export async function garantirMaster() {
   }
   await q(`INSERT INTO point_analytics.usuarios (nome, login, email, senha_hash, papel)
            VALUES ($1, $2, $3, $4, 'master')
-           ON CONFLICT (login) DO UPDATE SET papel = 'master', ativo = true, senha_hash = excluded.senha_hash`,
+           ON CONFLICT (login) DO UPDATE SET papel = 'master', ativo = true, senha_hash = excluded.senha_hash, senha_provisoria_ate = null`,
     [process.env.ADMIN_NOME || "Eric Filipe", usuario || email, email, hash]);
   console.log(`Admin Master criado: ${usuario || email}`);
 }
@@ -62,7 +62,7 @@ export async function entrar(ip, login, senha, aceitaEtapas) {
   const chaves = [`ip:${ip}`, ...(l ? [`login:${l}`] : [])];
   if (await bloqueado(chaves)) return { erro: "Muitas tentativas. Tente de novo em alguns minutos." };
 
-  const u = l ? (await q("SELECT id, senha_hash, ativo, papel, senha_provisoria_ate < now() AS provisoria_vencida FROM point_analytics.usuarios WHERE login = $1 OR lower(email) = $1 LIMIT 1", [l])).rows[0] : null;
+  const u = l ? (await q("SELECT id, senha_hash, ativo, papel, senha_provisoria_ate < now() AS provisoria_vencida FROM point_analytics.usuarios WHERE login = $1 OR lower(email) = $1 ORDER BY login = $1 DESC LIMIT 1", [l])).rows[0] : null;
   // confere a senha mesmo sem usuário, para o tempo de resposta não entregar quais logins existem
   const ok = confereHash(senha, u?.senha_hash ?? "scrypt:00:00") && !!u;
   if (!ok) {
@@ -156,7 +156,8 @@ export async function usuarioDaSessao(req) {
                               EXISTS (SELECT 1 FROM point_analytics.duas_etapas d WHERE d.user_id = u.id::text AND d.ativo_em IS NOT NULL) AS cadastrado
                             FROM point_analytics.sessoes s
                             JOIN point_analytics.usuarios u ON u.id = s.usuario_id
-                            WHERE s.token_hash = $1 AND s.expira_em > now() AND u.ativo`, [sha(t)]);
+                            WHERE s.token_hash = $1 AND s.expira_em > now() AND u.ativo
+                              AND (u.senha_provisoria_ate IS NULL OR u.senha_provisoria_ate > now())`, [sha(t)]);
   const u = rows[0];
   // toda rota passa por aqui: admin cobrado sem a segunda etapa não tem sessão
   if (!u || (de.cobrado(ehAdmin(u.papel), u.cadastrado) && !u.duas_etapas)) return null;

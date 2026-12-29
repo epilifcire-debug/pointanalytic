@@ -12,7 +12,7 @@ const hmac = (usuarioId, codigo) => createHmac("sha256", segredoApp).update(`sen
 const igual = (a, b) => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
 const normal = (login) => String(login ?? "").trim().toLowerCase().slice(0, 200);
 const contaPorLogin = async (c, login) =>
-  (await c.query(`SELECT id, email, ativo FROM ${S}.usuarios WHERE login = $1 OR lower(email) = $1 LIMIT 1`, [normal(login)])).rows[0];
+  (await c.query(`SELECT id, login, email, ativo FROM ${S}.usuarios WHERE login = $1 OR lower(email) = $1 ORDER BY login = $1 DESC LIMIT 1`, [normal(login)])).rows[0];
 
 let transporte;
 async function smtp() {
@@ -45,18 +45,23 @@ function emailCodigo(codigo) {
   return { subject: `Seu código do Point Analytics: ${codigo}`, html, text };
 }
 
-/** Pede o código. Responde sempre igual: quem chama não sabe se o login existe nem se o e-mail saiu. */
+/** Pede o código. Responde sempre igual e na mesma hora: a conta é procurada e o código gerado depois da resposta,
+ *  para nem o tempo de resposta entregar quais logins existem. */
 export async function pedirCodigo(origem, login) {
   await q(`DELETE FROM ${S}.codigo_pedidos WHERE criado_em < now() - interval '1 hour'`);
   const chave = `origem:${origem}`;
   const porOrigem = Number((await q(`SELECT count(*) FROM ${S}.codigo_pedidos WHERE chave = $1`, [chave])).rows[0].count);
-  await q(`INSERT INTO ${S}.codigo_pedidos (chave) VALUES ($1)`, [chave]);
   if (porOrigem >= POR_HORA_ORIGEM || !normal(login)) return;
+  await q(`INSERT INTO ${S}.codigo_pedidos (chave) VALUES ($1)`, [chave]);
+  gerarEEnviar(login).catch((e) => console.error("Falha ao gerar o código de senha:", e.message));
+}
 
+async function gerarEEnviar(login) {
   const codigo = String(randomInt(0, 1_000_000)).padStart(6, "0");
   const conta = await tx(async (c) => {
+    await c.query(`DELETE FROM ${S}.codigos_senha WHERE criado_em < now() - interval '1 day'`);
     const u = await contaPorLogin(c, login);
-    if (!u || !u.ativo || !u.email) return null; // sem conta, inativa ou sem e-mail: mesma resposta
+    if (!u || !u.ativo || !u.email) return null; // sem conta, inativa ou sem e-mail: nada sai
     await c.query("SELECT pg_advisory_xact_lock(hashtext($1))", [u.id]); // dois pedidos juntos não deixam dois códigos valendo
     const naHora = Number((await c.query(`SELECT count(*) FROM ${S}.codigos_senha WHERE usuario_id = $1 AND criado_em > now() - interval '1 hour'`, [u.id])).rows[0].count);
     if (naHora >= POR_HORA_CONTA) return null;
@@ -69,11 +74,12 @@ export async function pedirCodigo(origem, login) {
   const t = await smtp();
   if (!t) return console.warn("Código de senha gerado, mas o e-mail não está configurado (SMTP_*).");
   const remetente = process.env.EMAIL_REMETENTE || `Point Analytics <${process.env.SMTP_USUARIO}>`;
-  // sem esperar: a resposta não pode demorar mais quando a conta existe
-  t.sendMail({ from: remetente, to: conta.email, ...emailCodigo(codigo) })
-    .then(() => console.log("E-mail do código de senha enviado."))
-    .catch((e) => console.error("Falha ao enviar o e-mail do código:", e.message));
+  await t.sendMail({ from: remetente, to: conta.email, ...emailCodigo(codigo) });
+  console.log("E-mail do código de senha enviado.");
 }
+
+/** Senha trocada por outro caminho (Perfil, provisória do Master): o código pendente deixa de valer. */
+export const invalidarCodigos = (c, usuarioId) => c.query(`UPDATE ${S}.codigos_senha SET usado = true WHERE usuario_id = $1 AND NOT usado`, [usuarioId]);
 
 // Gasta uma tentativa antes de comparar (vale com vários pedidos ao mesmo tempo). Devolve { id, usuarioId } ou { erro }.
 async function conferir(c, login, codigo) {
@@ -87,7 +93,7 @@ async function conferir(c, login, codigo) {
   if (!igual(r.codigo_hash, hmac(u.id, codigo)))
     return { erro: r.tentativas >= MAX_ERROS ? "Código errado 5 vezes. Peça um novo." : "Código incorreto. Confira e digite de novo." };
   await c.query(`UPDATE ${S}.codigos_senha SET tentativas = tentativas - 1 WHERE id = $1`, [r.id]); // acerto não conta como erro
-  return { id: r.id, usuarioId: u.id };
+  return { id: r.id, usuarioId: u.id, login: u.login, email: u.email };
 }
 
 /** Confere sem gastar o código (para a animação de acerto/erro). */
@@ -97,7 +103,7 @@ export async function verificarCodigo(login, codigo) {
 }
 
 /** Confere de novo, grava a senha nova, gasta o código e derruba sessões e etapas abertas. */
-export async function confirmarCodigo(login, codigo, senha) {
+export async function confirmarCodigo(login, codigo, senha, origem) {
   senha = String(senha ?? "");
   if (senha.length < SENHA_MIN || senha.length > 200) return { ok: false, erro: `A senha precisa ter de ${SENHA_MIN} a 200 caracteres.` };
   return tx(async (c) => {
@@ -107,6 +113,8 @@ export async function confirmarCodigo(login, codigo, senha) {
     await c.query(`UPDATE ${S}.usuarios SET senha_hash = $2, senha_provisoria_ate = null WHERE id = $1`, [r.usuarioId, gerarHash(senha)]);
     await c.query(`DELETE FROM ${S}.sessoes WHERE usuario_id = $1`, [r.usuarioId]);
     await de.limparEtapas(c, r.usuarioId);
+    // o código provou quem é: as travas de senha errada desta conta saem, para o login logo depois não ser barrado
+    await c.query(`DELETE FROM ${S}.login_tentativas WHERE chave = ANY($1)`, [[`login:${r.login}`, `ip:${origem}`, ...(r.email ? [`login:${r.email.toLowerCase()}`] : [])]]);
     return { ok: true };
   });
 }
