@@ -75,6 +75,7 @@ const rotas = {
     if (String(senha ?? "").length < 8) throw new Erro(400, "A senha precisa ter pelo menos 8 caracteres.");
     await q(`UPDATE ${S}.usuarios SET senha_hash = $1 WHERE id = $2`, [gerarHash(senha), u.id]);
     await encerrarOutrasSessoes(req, u.id);
+    await de.limparEtapas({ query: q }, u.id); // etapas abertas com a senha antiga deixam de valer
     return { ok: true };
   },
 

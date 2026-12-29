@@ -72,7 +72,7 @@ export function CodigosReserva({ codigos, aoFim, rotulo = "Já guardei, continua
  * Cadastro do celular: QR (ou botão no próprio celular), primeiro código e códigos de reserva.
  * Logo depois da senha não precisa de nada; pelo Perfil, `credenciais` traz a senha (e o código atual, se já havia cadastro).
  */
-export function CadastroAutenticador({ credenciais, aoFim }: { credenciais?: { senha: string; codigo?: string }; aoFim: () => void }) {
+export function CadastroAutenticador({ credenciais, aoFim, aoVoltar }: { credenciais?: { senha: string; codigo?: string }; aoFim: () => void; aoVoltar?: () => void }) {
   const [qr, setQr] = useState<QrAutenticador | null>(null);
   const [erro, setErro] = useState("");
   const [codigo, setCodigo] = useState("");
@@ -95,7 +95,9 @@ export function CadastroAutenticador({ credenciais, aoFim }: { credenciais?: { s
   }
 
   if (reserva) return <CodigosReserva codigos={reserva} aoFim={aoFim} />;
-  if (!qr) return erro ? <div className="login-err" role="alert">{erro}</div> : <p className="lead">Preparando o QR…</p>;
+  if (!qr) return erro
+    ? <><div className="login-err" role="alert">{erro}</div>{aoVoltar && <button type="button" className="btn" onClick={aoVoltar}>Voltar e tentar de novo</button>}</>
+    : <p className="lead">Preparando o QR…</p>;
   return (
     <form onSubmit={ativar} noValidate className="cadastro-2fa">
       <ol className="passos-2fa">

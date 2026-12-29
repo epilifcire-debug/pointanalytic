@@ -60,12 +60,14 @@ function CartaoDuasEtapas({ ativo }: { ativo: boolean }) {
   const [codigo, setCodigo] = useState("");
   const [erro, setErro] = useState("");
   const [reservaRestante, setReservaRestante] = useState<number | null>(null);
-  useEffect(() => { api.duasEtapas().then((r) => setReservaRestante(r.reserva)).catch(() => {}); }, []);
+  const [desligada, setDesligada] = useState(false); // emergência: a senha basta para cadastrar outro celular
+  useEffect(() => { api.duasEtapas().then((r) => { setReservaRestante(r.reserva); setDesligada(r.modo === "desligada"); }).catch(() => {}); }, []);
+  const pedeCodigo = ativo && !desligada;
 
   if (passo === "cadastrar") return (
     <section className="card">
       <h2>{ativo ? "Trocar de celular" : "Cadastrar o celular"}</h2>
-      <CadastroAutenticador credenciais={{ senha, codigo: ativo ? codigo : undefined }} aoFim={() => location.reload()} />
+      <CadastroAutenticador key={`${senha}|${codigo}`} credenciais={{ senha, codigo: pedeCodigo ? codigo : undefined }} aoFim={() => location.reload()} aoVoltar={() => setPasso("confirmar")} />
     </section>
   );
   return (
@@ -77,10 +79,10 @@ function CartaoDuasEtapas({ ativo }: { ativo: boolean }) {
       {passo === "ver" ? (
         <button className="btn" onClick={() => setPasso("confirmar")}>{ativo ? "Trocar de celular ou gerar códigos novos" : "Cadastrar o celular"}</button>
       ) : (
-        <form noValidate onSubmit={(e) => { e.preventDefault(); if (!senha) return setErro("Digite a sua senha."); if (ativo && !codigo) return setErro("Digite o código atual ou um de reserva."); setErro(""); setPasso("cadastrar"); }}>
+        <form noValidate onSubmit={(e) => { e.preventDefault(); if (!senha) return setErro("Digite a sua senha."); if (pedeCodigo && !codigo) return setErro("Digite o código atual ou um de reserva."); setErro(""); setPasso("cadastrar"); }}>
           {erro && <div className="login-err" role="alert">{erro}</div>}
           <Field label="Sua senha" htmlFor="s2"><input id="s2" className="input" type="password" autoComplete="current-password" value={senha} onChange={(e) => setSenha(e.target.value)} /></Field>
-          {ativo && <Field label="Código atual do autenticador (ou um de reserva)" htmlFor="c2">
+          {pedeCodigo && <Field label="Código atual do autenticador (ou um de reserva)" htmlFor="c2">
             <input id="c2" className="input" autoComplete="one-time-code" value={codigo} onChange={(e) => setCodigo(e.target.value)} /></Field>}
           <button type="submit" className="btn btn-primary">Continuar</button>
         </form>
