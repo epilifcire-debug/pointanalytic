@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useState } from "react";
-import { KeyRound, Pencil, Plus } from "lucide-react";
+import { KeyRound, Pencil, Plus, ShieldOff } from "lucide-react";
 import { api } from "@api";
 import { useMe } from "../lib/session";
 import { mensagemErro } from "../lib/format";
 import { PAPEIS, type Papel, type UsuarioRow } from "../lib/types";
-import { Btn, Field, IconBtn, Panel, useToast } from "../components/ui";
+import { Btn, Confirm, Field, IconBtn, Panel, useToast } from "../components/ui";
 import { Cabecalho, Estado } from "../components/Blocos";
 
 const DESCR: Record<Papel, string> = {
@@ -24,7 +24,12 @@ export default function Usuarios() {
   const [ferr, setFerr] = useState("");
   const [loading, setLoading] = useState(false);
 
-  const carregar = useCallback(() => { api.usuarios().then(setRows).catch((e) => setErro(mensagemErro(e))); }, []);
+  const [cadastrados, setCadastrados] = useState<string[]>([]);
+  const [zerar, setZerar] = useState<UsuarioRow | null>(null);
+  const carregar = useCallback(() => {
+    api.usuarios().then(setRows).catch((e) => setErro(mensagemErro(e)));
+    api.duasEtapas().then((r) => setCadastrados(r.cadastrados)).catch(() => {});
+  }, []);
   useEffect(carregar, [carregar]);
 
   async function salvar() {
@@ -55,17 +60,22 @@ export default function Usuarios() {
               <tr key={u.id} className={u.ativo ? "" : "inativo"}>
                 <td>{u.nome}{u.id === me.id && <span className="tag">você</span>}</td>
                 <td>{u.login}</td>
-                <td>{PAPEIS[u.papel]}</td>
+                <td>{PAPEIS[u.papel]}{u.papel === "master" && <span className="tag">{cadastrados.includes(u.id) ? "duas etapas" : "sem duas etapas"}</span>}</td>
                 <td><span className={`status ${u.ativo ? "ok" : "neutro"}`}>{u.ativo ? "Ativo" : "Inativo"}</span></td>
                 <td className="acoes">
                   <IconBtn label={`Editar ${u.nome}`} onClick={() => setForm({ id: u.id, nome: u.nome, login: u.login, senha: "", papel: u.papel, ativo: u.ativo })}><Pencil size={18} /></IconBtn>
                   <IconBtn label={`Redefinir senha de ${u.nome}`} onClick={() => setForm({ id: u.id, nome: u.nome, login: u.login, senha: "", papel: u.papel, ativo: u.ativo, soSenha: true })}><KeyRound size={18} /></IconBtn>
+                  {u.id !== me.id && cadastrados.includes(u.id) && <IconBtn label={`Zerar duas etapas de ${u.nome}`} danger onClick={() => setZerar(u)}><ShieldOff size={18} /></IconBtn>}
                 </td>
               </tr>
             ))}</tbody>
           </table></div></section>
         )}
       </Estado>
+      {zerar && <Confirm title={`Zerar duas etapas de ${zerar.nome}?`}
+        text="Use quando a pessoa perdeu o celular e os códigos de reserva. Ela sai de todos os aparelhos e cadastra o celular de novo no próximo login."
+        action="Zerar" onClose={() => setZerar(null)}
+        onConfirm={async () => { try { await api.zerarDuasEtapas(zerar.id); toast("Duas etapas zeradas."); carregar(); } catch (e) { toast(mensagemErro(e)); } }} />}
       {form && (
         <Panel title={form.soSenha ? `Nova senha para ${form.nome}` : form.id ? "Editar usuário" : "Novo usuário"} onClose={() => { setForm(null); setFerr(""); }}
           footer={<><button className="btn" onClick={() => setForm(null)}>Cancelar</button><Btn className="btn btn-primary" loading={loading} onClick={salvar}>Salvar</Btn></>}>

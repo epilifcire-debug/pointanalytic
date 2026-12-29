@@ -4,13 +4,15 @@ import { api } from "@api";
 import { mensagemErro } from "../lib/format";
 import { transicaoTela, transicaoTroca } from "../lib/transicoes-login";
 import { Btn, IconBtn } from "../components/ui";
+import { CadastroAutenticador, PassoCodigo } from "../components/DuasEtapas";
 
 // Transição do Point Analytics: persiana (faixas fechando em sequência, como listas de ingressos).
 const TIPO = "persiana" as const;
 const CORES = { corpo: "#13243b", borda: "#20d7ff" };
 
 export function Login({ aviso, aoEntrar }: { aviso?: string; aoEntrar: () => Promise<void> }) {
-  const [modo, setModo] = useState<"entrar" | "recuperar">("entrar");
+  type Modo = "entrar" | "recuperar" | "codigo" | "cadastrar";
+  const [modo, setModo] = useState<Modo>("entrar");
   const [login, setLogin] = useState("");
   const [senha, setSenha] = useState("");
   const [ver, setVer] = useState(false);
@@ -19,15 +21,26 @@ export function Login({ aviso, aoEntrar }: { aviso?: string; aoEntrar: () => Pro
   const card = useRef<HTMLDivElement>(null);
   const focar = useRef(false);
 
+  // a página recarregou no meio da segunda etapa (ex.: voltou do autenticador): continua de onde parou
+  useEffect(() => { if (!api.modoDemo) api.etapaAberta().then((e) => e && setModo(e)).catch(() => {}); }, []);
+
   useEffect(() => {
     if (!focar.current) return;
     focar.current = false;
     card.current?.querySelector<HTMLElement>(modo === "entrar" ? "#login" : "button")?.focus();
   }, [modo]);
 
-  function trocar(proximo: "entrar" | "recuperar", e: MouseEvent) {
+  function trocar(proximo: Modo, e?: MouseEvent) {
     if (!card.current) return;
     transicaoTroca(card.current, { tipo: TIPO, origem: e, onMeio: () => { focar.current = true; setErro(""); setModo(proximo); } });
+  }
+
+  async function abrirPainel() {
+    // Login certo: a mesma persiana cobre a tela, o painel carrega por baixo e ela recua já no painel.
+    await transicaoTela(TIPO, async () => {
+      await aoEntrar();
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    }, { cores: CORES });
   }
 
   async function entrar(e: FormEvent) {
@@ -35,13 +48,12 @@ export function Login({ aviso, aoEntrar }: { aviso?: string; aoEntrar: () => Pro
     setErro("");
     if (!login.trim() || !senha) { setErro("Informe seu usuário ou e-mail e a senha."); return; }
     setLoading(true);
-    try { await api.entrar(login, senha); }
+    let etapa;
+    try { etapa = await api.entrar(login, senha); }
     catch (e2) { setErro(mensagemErro(e2)); setLoading(false); return; }
-    // Login certo: a mesma persiana cobre a tela, o painel carrega por baixo e ela recua já no painel.
-    await transicaoTela(TIPO, async () => {
-      await aoEntrar();
-      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-    }, { cores: CORES });
+    setLoading(false);
+    if (etapa) { setSenha(""); return trocar(etapa); } // admin: falta o código do autenticador (ou cadastrar o celular)
+    await abrirPainel();
   }
 
   return (
@@ -73,6 +85,15 @@ export function Login({ aviso, aoEntrar }: { aviso?: string; aoEntrar: () => Pro
               </form>
               <p className="login-foot"><button type="button" className="login-link" onClick={(e) => trocar("recuperar", e)}>Esqueceu a senha?</button></p>
               {api.modoDemo && <p className="login-foot">Preview: qualquer usuário e senha entram como Admin Master.</p>}
+            </>
+          ) : modo === "codigo" ? (
+            <PassoCodigo aoEntrar={abrirPainel} aoVoltar={() => trocar("entrar")} />
+          ) : modo === "cadastrar" ? (
+            <>
+              <h1>Proteja sua conta</h1>
+              <p className="lead">O Admin Master entra com senha e com o código do Google Authenticator. Cadastre o seu celular agora: leva um minuto.</p>
+              <CadastroAutenticador aoFim={abrirPainel} />
+              <p className="login-foot"><button type="button" className="login-link" onClick={() => trocar("entrar")}>Voltar para entrar</button></p>
             </>
           ) : (
             <>

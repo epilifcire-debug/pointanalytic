@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { LogOut } from "lucide-react";
 import { api } from "@api";
 import { useMe } from "../lib/session";
@@ -6,6 +6,8 @@ import { mensagemErro } from "../lib/format";
 import { PAPEIS } from "../lib/types";
 import { Btn, Field, useToast } from "../components/ui";
 import { Cabecalho } from "../components/Blocos";
+import { CadastroAutenticador } from "../components/DuasEtapas";
+import { ShieldCheck } from "lucide-react";
 
 export default function Perfil() {
   const me = useMe();
@@ -45,7 +47,44 @@ export default function Perfil() {
             <input id="cs" className="input" type="password" autoComplete="new-password" value={conf} onChange={(e) => setConf(e.target.value)} /></Field>
           <Btn type="submit" className="btn btn-primary" loading={loading}>Salvar senha</Btn>
         </form>
+        {me.papel === "master" && <CartaoDuasEtapas ativo={!!me.duas_etapas_ativo} />}
       </div>
     </>
+  );
+}
+
+/** Admin Master: cadastrar o celular ou trocar de celular (pede a senha e, se já houver cadastro, o código atual). */
+function CartaoDuasEtapas({ ativo }: { ativo: boolean }) {
+  const [passo, setPasso] = useState<"ver" | "confirmar" | "cadastrar">("ver");
+  const [senha, setSenha] = useState("");
+  const [codigo, setCodigo] = useState("");
+  const [erro, setErro] = useState("");
+  const [reservaRestante, setReservaRestante] = useState<number | null>(null);
+  useEffect(() => { api.duasEtapas().then((r) => setReservaRestante(r.reserva)).catch(() => {}); }, []);
+
+  if (passo === "cadastrar") return (
+    <section className="card">
+      <h2>{ativo ? "Trocar de celular" : "Cadastrar o celular"}</h2>
+      <CadastroAutenticador credenciais={{ senha, codigo: ativo ? codigo : undefined }} aoFim={() => location.reload()} />
+    </section>
+  );
+  return (
+    <section className="card">
+      <h2><ShieldCheck size={20} /> Duas etapas</h2>
+      <p className="lead">{ativo
+        ? `Ativo: você entra com a senha e o código do Google Authenticator.${reservaRestante !== null ? ` Restam ${reservaRestante} códigos de reserva.` : ""}`
+        : "Ainda não cadastrado. O Admin Master entra com senha e com o código do Google Authenticator."}</p>
+      {passo === "ver" ? (
+        <button className="btn" onClick={() => setPasso("confirmar")}>{ativo ? "Trocar de celular ou gerar códigos novos" : "Cadastrar o celular"}</button>
+      ) : (
+        <form noValidate onSubmit={(e) => { e.preventDefault(); if (!senha) return setErro("Digite a sua senha."); if (ativo && !codigo) return setErro("Digite o código atual ou um de reserva."); setErro(""); setPasso("cadastrar"); }}>
+          {erro && <div className="login-err" role="alert">{erro}</div>}
+          <Field label="Sua senha" htmlFor="s2"><input id="s2" className="input" type="password" autoComplete="current-password" value={senha} onChange={(e) => setSenha(e.target.value)} /></Field>
+          {ativo && <Field label="Código atual do autenticador (ou um de reserva)" htmlFor="c2">
+            <input id="c2" className="input" autoComplete="one-time-code" value={codigo} onChange={(e) => setCodigo(e.target.value)} /></Field>}
+          <button type="submit" className="btn btn-primary">Continuar</button>
+        </form>
+      )}
+    </section>
   );
 }

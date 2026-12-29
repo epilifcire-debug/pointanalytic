@@ -10,7 +10,10 @@ export const PAPEIS: Record<Papel, string> = {
   master: "Admin Master", financeiro: "Admin Financeiro", rh: "Admin RH", leitura: "Consulta",
 };
 
-export type Me = { id: string; nome: string; login: string; email: string | null; papel: Papel };
+export type Me = { id: string; nome: string; login: string; email: string | null; papel: Papel; duas_etapas_ativo?: boolean };
+export type Etapa = "codigo" | "cadastrar";
+export type QrAutenticador = { endereco: string; chave: string; svg: string };
+export type ResumoDuasEtapas = { ativo: boolean; reserva: number; modo: "opcional" | "obrigatoria" | "desligada"; cadastrados: string[] };
 
 export type VendaRow = {
   data: string; operacao: Operacao; evento: string; setor: string | null; categoria: string | null;
@@ -46,7 +49,15 @@ export type UsuarioRow = { id: string; nome: string; login: string; email: strin
 
 export interface Api {
   modoDemo: boolean;
-  entrar(login: string, senha: string): Promise<void>;
+  /** null: entrou. "codigo"/"cadastrar": senha certa de admin, falta a segunda etapa. */
+  entrar(login: string, senha: string): Promise<Etapa | null>;
+  etapaAberta(): Promise<Etapa | null>;
+  confirmarEtapa(codigo: string): Promise<void>;
+  iniciarDuasEtapas(b: { senha?: string; codigo?: string }): Promise<QrAutenticador>;
+  /** Devolve os 8 códigos de reserva (mostrados uma vez só). */
+  ativarDuasEtapas(codigo: string): Promise<string[]>;
+  duasEtapas(): Promise<ResumoDuasEtapas>;
+  zerarDuasEtapas(id: string): Promise<void>;
   sair(): Promise<void>;
   sessaoAtiva(): Promise<boolean>;
   aoMudarSessao(cb: (logado: boolean) => void): () => void;

@@ -1,6 +1,7 @@
 // API do Point Analytics. Toda rota exige sessão; o papel decide o que cada um pode fazer.
 import { q, tx } from "./db.mjs";
-import { cookie, encerrarOutrasSessoes, entrar, gerarHash, sair, usuarioDaSessao } from "./auth.mjs";
+import { ativarCadastro, confirmarEtapa, cookie, COOKIE_ETAPA, de, encerrarOutrasSessoes, entrar, etapaAberta, gerarHash, iniciarCadastro, sair, usuarioDaSessao } from "./auth.mjs";
+import { ErroDuasEtapas } from "./duasEtapas.mjs";
 
 const PAPEIS = ["master", "financeiro", "rh", "leitura"];
 const OPS = ["PRECAJU", "SHOWS"];
@@ -42,11 +43,30 @@ const ip = (req) => (String(req.headers["x-forwarded-for"] || "").replace(/\s+/g
 // ---------- rotas ----------
 const rotas = {
   // sessão
-  "POST /api/entrar": async (req, res) => {
-    const { login, senha } = await json(req);
-    const r = await entrar(ip(req), login, senha);
+  "POST /api/entrar": async (req) => {
+    const { login, senha, etapas } = await json(req);
+    const r = await entrar(ip(req), login, senha, etapas === true);
     if (r.erro) throw new Erro(401, r.erro);
+    if (r.etapa) return new Resp(200, { etapa: r.etapa }, { "Set-Cookie": cookie(req, r.tokenEtapa, 600, COOKIE_ETAPA) });
     return new Resp(200, { ok: true }, { "Set-Cookie": cookie(req, r.token, r.maxAge) });
+  },
+  // duas etapas (Google Authenticator) do Admin Master
+  "GET /api/etapa": async (req) => ({ etapa: await etapaAberta(req) }),
+  "POST /api/etapa/confirmar": async (req) => {
+    const { codigo } = await json(req);
+    const r = await confirmarEtapa(req, codigo);
+    return new Resp(200, { ok: true }, { "Set-Cookie": [cookie(req, r.token, r.maxAge), cookie(req, "", 0, COOKIE_ETAPA)] });
+  },
+  "POST /api/duas-etapas/iniciar": async (req) => iniciarCadastro(req, ip(req), await json(req)),
+  "POST /api/duas-etapas/ativar": async (req) => {
+    const { codigo } = await json(req);
+    const r = await ativarCadastro(req, codigo);
+    return new Resp(200, { reserva: r.reserva }, { "Set-Cookie": [cookie(req, r.sessao.token, r.sessao.maxAge), cookie(req, "", 0, COOKIE_ETAPA)] });
+  },
+  "GET /api/duas-etapas": async (_req, u) => {
+    exigir(u, ["master"]);
+    const r = await de.resumo({ query: q }, u.id);
+    return { ...r, cadastrados: await de.cadastrados({ query: q }) }; // o Master vê quem já cadastrou, para saber quando ligar a exigência
   },
   "POST /api/sair": async (req) => { await sair(req); return new Resp(200, { ok: true }, { "Set-Cookie": cookie(req, "", 0) }); },
   "GET /api/me": async (_req, u) => u,
@@ -215,6 +235,7 @@ const rotas = {
       const r = await c.query(`UPDATE ${S}.usuarios SET nome = $2, papel = $3, ativo = $4 WHERE id = $1`, [uuid(id), texto(b.nome, 2, "Informe o nome."), b.papel, !!b.ativo]);
       if (!r.rowCount) throw new Erro(404, "Usuário não encontrado.");
       if (!b.ativo) await c.query(`DELETE FROM ${S}.sessoes WHERE usuario_id = $1`, [id]); // desativado sai na hora
+      if (!b.ativo) await de.limparEtapas(c, id);
     });
     return { ok: true };
   },
@@ -224,15 +245,33 @@ const rotas = {
     if (String(senha ?? "").length < 8) throw new Erro(400, "A senha precisa ter pelo menos 8 caracteres.");
     const r = await q(`UPDATE ${S}.usuarios SET senha_hash = $2 WHERE id = $1`, [uuid(id), gerarHash(senha)]);
     if (!r.rowCount) throw new Erro(404, "Usuário não encontrado.");
-    await q(`DELETE FROM ${S}.sessoes WHERE usuario_id = $1`, [id]);
+    await tx(async (c) => {
+      await c.query(`DELETE FROM ${S}.sessoes WHERE usuario_id = $1`, [id]);
+      await de.limparEtapas(c, id);
+    });
+    return { ok: true };
+  },
+  // Master apaga o cadastro do autenticador de outro Master (perdeu o celular e os códigos de reserva)
+  "POST /api/usuarios/:id/zerar-duas-etapas": async (_req, u, _p, id) => {
+    exigir(u, ["master"]);
+    if (id === u.id) throw new Erro(400, "Para trocar o seu celular, use Perfil > Duas etapas.");
+    const alvo = (await q(`SELECT papel FROM ${S}.usuarios WHERE id = $1`, [uuid(id)])).rows[0];
+    if (!alvo) throw new Erro(404, "Usuário não encontrado.");
+    await tx(async (c) => {
+      await de.zerar(c, id);
+      await c.query(`DELETE FROM ${S}.sessoes WHERE usuario_id = $1`, [id]);
+    });
+    console.log(new Date().toISOString(), "duas_etapas_zeradas", { por: u.id, de: id });
     return { ok: true };
   },
 };
 
+// sem sessão: login e as etapas que vêm logo depois da senha (iniciar/ativar também servem ao Perfil e conferem a sessão por dentro)
+const PUBLICAS = new Set(["POST /api/entrar", "POST /api/sair", "GET /api/etapa", "POST /api/etapa/confirmar", "POST /api/duas-etapas/iniciar", "POST /api/duas-etapas/ativar"]);
 // casa "METODO /caminho" com rotas fixas ou com :id
 const tabela = Object.entries(rotas).map(([k, fn]) => {
   const [metodo, caminho] = k.split(" ");
-  return { metodo, re: new RegExp(`^${caminho.replace(":id", "([^/]+)")}$`), fn, publica: k === "POST /api/entrar" || k === "POST /api/sair" };
+  return { metodo, re: new RegExp(`^${caminho.replace(":id", "([^/]+)")}$`), fn, publica: PUBLICAS.has(k) };
 });
 
 const MENSAGENS_UNICAS = {
@@ -261,7 +300,7 @@ export async function api(req, res, url, cabecalhos) {
     if (r === null) return; // a rota já respondeu (PDF)
     r instanceof Resp ? enviar(r.status, r.corpo, r.extra) : enviar(200, r);
   } catch (e) {
-    if (e instanceof Erro) return enviar(e.status, { erro: e.message });
+    if (e instanceof Erro || e instanceof ErroDuasEtapas) return enviar(e.status, { erro: e.message });
     if (e?.code === "P0001") return enviar(400, { erro: e.message });
     if (e?.code === "23505") return enviar(409, { erro: MENSAGENS_UNICAS[e.constraint] ?? "Registro duplicado." });
     if (e?.code === "23502" || e?.code === "23503" || e?.code === "23514" || e?.code === "22P02" || e?.code === "22007" || e?.code === "22008") return enviar(400, { erro: "Dados inválidos para esta operação." });

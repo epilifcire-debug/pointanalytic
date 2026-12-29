@@ -363,3 +363,13 @@ button, input, select { font: inherit; color: inherit; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
 }
+
+/* ---------- duas etapas (Google Authenticator) ---------- */
+.codigo-2fa { font-family: var(--mono, ui-monospace, monospace); font-size: 28px; letter-spacing: .35em; text-align: center; font-variant-numeric: tabular-nums; }
+.codigo-2fa.reserva { font-size: 22px; letter-spacing: .12em; }
+.cadastro-2fa, .reserva-2fa { display: grid; gap: 12px; }
+.passos-2fa { margin: 0; padding-left: 20px; color: var(--muted); font-size: 15px; display: grid; gap: 4px; }
+.qr-2fa { width: 196px; aspect-ratio: 1; margin: 4px auto; padding: 8px; border-radius: 12px; background: #fff; box-shadow: 0 0 0 2px var(--accent); }
+.qr-2fa svg { display: block; width: 100%; height: 100%; }
+.chave-2fa { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 44px; padding: 8px 12px; border: 1px dashed var(--accent); border-radius: 8px; background: none; color: inherit; font: 600 14px/1.3 var(--mono, ui-monospace, monospace); letter-spacing: .04em; cursor: pointer; text-align: left; word-break: break-all; }
+.reserva-lista { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 16px; margin: 0; padding: 12px 12px 12px 32px; border-radius: 8px; background: rgba(32, 215, 255, .06); font: 600 16px/1.6 var(--mono, ui-monospace, monospace); }

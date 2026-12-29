@@ -5,7 +5,7 @@ import { extname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
 import { readFileSync } from "node:fs";
 import { migrar, pool } from "./server/db.mjs";
-import { garantirMaster } from "./server/auth.mjs";
+import { de, garantirMaster } from "./server/auth.mjs";
 import { api } from "./server/api.mjs";
 
 const DIST = fileURLToPath(new URL("./dist", import.meta.url));
@@ -24,6 +24,7 @@ const SEC = {
 };
 
 await migrar();
+await pool.query(de.ddl); // tabelas das duas etapas (idempotente)
 await garantirMaster();
 
 createServer(async (req, res) => {

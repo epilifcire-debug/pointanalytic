@@ -112,12 +112,19 @@ const chave = (d: string, o: string) => `${d}|${o}`;
 
 export const api: Api = {
   modoDemo: true,
-  async entrar() { logado = true; },
+  async entrar() { logado = true; return null; },
   async sair() { logado = false; ouvintes.forEach((f) => f(false)); },
   async sessaoAtiva() { return logado; },
   aoMudarSessao(cb) { ouvintes.push(cb); return () => ouvintes.splice(ouvintes.indexOf(cb), 1); },
   me: () => espera(ME),
   async trocarMinhaSenha() {},
+  // duas etapas no preview: código 123456; o QR é só ilustração
+  async etapaAberta() { return null; },
+  async confirmarEtapa(c) { if (c.replace(/\D/g, "") !== "123456") throw new Error("Código incorreto ou já usado. Espere o próximo código."); },
+  async iniciarDuasEtapas() { return { endereco: "otpauth://totp/Point%20Analytics:preview?secret=PREVIEW&issuer=Point%20Analytics", chave: "PREVIEWPREVIEWPREVIEW", svg: "" }; },
+  async ativarDuasEtapas(c) { if (c !== "123456") throw new Error("Código incorreto. No preview, use 123456."); return ["ABCDE-FGHJK", "MNPQR-STUVW", "XYZ23-45678", "9ABCD-EFGHJ", "KMNPQ-RSTUV", "WXYZ2-34567", "89ABC-DEFGH", "JKMNP-QRSTU"]; },
+  duasEtapas: () => espera({ ativo: false, reserva: 0, modo: "opcional" as const, cadastrados: [] }),
+  async zerarDuasEtapas() {},
   vendas: (ini, fim) => espera(vendas.filter((v) => v.data >= ini && v.data <= fim)),
   pagamentos: (data, op) => espera(pagamentos.filter((p) => p.data === data && p.operacao === op)),
   pagamentosEventos: (data, op) => espera(pagamentosEventos.filter((p) => p.data === data && p.operacao === op)),

@@ -18,7 +18,7 @@ async function chamar<T>(metodo: string, caminho: string, corpo?: unknown): Prom
   }
   const dados = r.headers.get("content-type")?.includes("json") ? await r.json() : null;
   if (!r.ok) {
-    if (r.status === 401 && caminho !== "/api/entrar") avisar(false); // sessão caiu: volta para o login
+    if (r.status === 401 && !/^\/api\/(entrar|etapa|duas-etapas\/(iniciar|ativar))/.test(caminho)) avisar(false); // sessão caiu: volta para o login
     throw Object.assign(new Error(dados?.erro ?? `Erro ${r.status}.`), { status: r.status });
   }
   return dados as T;
@@ -37,7 +37,14 @@ function base64(buf: ArrayBuffer) {
 export const api: Api = {
   modoDemo: false,
 
-  async entrar(login, senha) { await post("/api/entrar", { login, senha }); }, // quem chama abre o painel (depois da transição)
+  // quem chama abre o painel (depois da transição) ou a tela do código
+  async entrar(login, senha) { return (await post<{ etapa?: "codigo" | "cadastrar" }>("/api/entrar", { login, senha, etapas: true })).etapa ?? null; },
+  async etapaAberta() { return (await get<{ etapa: "codigo" | "cadastrar" | null }>("/api/etapa")).etapa; },
+  async confirmarEtapa(codigo) { await post("/api/etapa/confirmar", { codigo }); },
+  iniciarDuasEtapas: (b) => post("/api/duas-etapas/iniciar", b),
+  async ativarDuasEtapas(codigo) { return (await post<{ reserva: string[] }>("/api/duas-etapas/ativar", { codigo })).reserva; },
+  duasEtapas: () => get("/api/duas-etapas"),
+  async zerarDuasEtapas(id) { await post(`/api/usuarios/${id}/zerar-duas-etapas`); },
   async sair() { await post("/api/sair").catch(() => {}); avisar(false); },
   async sessaoAtiva() {
     try { await get("/api/me"); return true; } catch (e) { if ((e as { status?: number }).status === 401) return false; throw e; }
