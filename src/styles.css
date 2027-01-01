@@ -374,7 +374,7 @@ button, input, select { font: inherit; color: inherit; }
 
 /* ---------- tela do código (OTP) — padrão EFCsys (skill recuperar-senha), nas cores do Point Analytics.
    Os 6 pontos "incham" e viram caixas; cada número entra com um pulo; ao acertar, as caixas ficam
-   verdes, viram pontos que formam um visto e o visto se desenha. Errou: treme e fica rosa.
+   verdes, viram pontos e os próprios pontos esticam e se juntam no visto. Errou: treme e fica rosa.
    Trocar só as variáveis abaixo pelas cores e fonte do app (o resto não muda). */
 .otp {
   --otp-fonte: var(--f-tit); --otp-fundo: var(--bg); --otp-borda: var(--line-2); --otp-texto: var(--text);
@@ -382,7 +382,7 @@ button, input, select { font: inherit; color: inherit; }
   --otp-erro: #ff6fa3; --otp-erro-fundo: rgba(255, 111, 163, .12); --otp-erro-texto: #ff9cc0;
   --otp-ok: var(--ok); --otp-ok-fundo: rgba(43, 212, 155, .12); --otp-ok-texto: var(--ok); --otp-ok-sombra: rgba(43, 212, 155, .18);
 }
-.otp { position: relative; display: flex; justify-content: center; gap: 8px; height: 56px; align-items: center; }
+.otp { position: relative; display: flex; justify-content: center; --otp-vao: 8px; gap: var(--otp-vao); height: 56px; align-items: center; }
 .otp-input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; font-size: 16px; border: 0; background: transparent; color: transparent; caret-color: transparent; }
 .otp-caixa {
   --tam: 44px;
@@ -405,16 +405,20 @@ button, input, select { font: inherit; color: inherit; }
 .otp--erro { animation: otp-treme .38s ease-in-out; }
 .otp--erro .otp-caixa { border-color: var(--otp-erro); background: var(--otp-erro-fundo); color: var(--otp-erro-texto); }
 
-/* acertou: verde -> pontos em forma de visto -> visto desenhado */
+/* acertou: cada caixa vira um ponto no seu pedaço do visto e estica até emendar com as vizinhas.
+   As próprias caixas são o visto: não há outro desenho por cima. */
 .otp--ok .otp-caixa {
-  animation: otp-verde .22s ease-out both, otp-ponto .4s cubic-bezier(.6, 0, .3, 1) both, otp-some .25s ease-in both;
-  animation-delay: calc(var(--i) * 45ms), calc(480ms + var(--i) * 30ms), 1.15s;
+  position: absolute; left: 50%; top: 50%; --x0: calc((var(--i) - 2.5) * (var(--tam) + var(--otp-vao)));
+  transform: translate(calc(-50% + var(--x0)), -50%);
+  animation: otp-vira-visto 1.3s both; animation-delay: calc(var(--i) * 45ms);
 }
-.otp--ok .otp-digito { animation: otp-some .2s ease-in both; animation-delay: calc(460ms + var(--i) * 30ms); }
-.otp-visto { position: absolute; left: 50%; top: 50%; width: 92px; height: 64px; transform: translate(-50%, -50%); pointer-events: none; opacity: 0; }
-.otp--ok .otp-visto { animation: otp-aparece .01s linear 1s both; }
-.otp-visto path { stroke: var(--otp-ok); stroke-width: 9; stroke-linecap: round; stroke-linejoin: round; fill: none; stroke-dasharray: 110; stroke-dashoffset: 110; }
-.otp--ok .otp-visto path { animation: otp-desenha .42s cubic-bezier(.65, 0, .35, 1) 1.02s both; }
+.otp-caixa:nth-last-child(6) { --x: -24.75px; --y: 7.25px; --w: 25px; --r: 45deg; }
+.otp-caixa:nth-last-child(5) { --x: -14.25px; --y: 17.75px; --w: 25px; --r: 45deg; }
+.otp-caixa:nth-last-child(4) { --x: -3.6px; --y: 17.4px; --w: 25.6px; --r: -46.3deg; }
+.otp-caixa:nth-last-child(3) { --x: 7.1px; --y: 6.1px; --w: 25.6px; --r: -46.3deg; }
+.otp-caixa:nth-last-child(2) { --x: 17.9px; --y: -5.1px; --w: 25.6px; --r: -46.3deg; }
+.otp-caixa:nth-last-child(1) { --x: 28.6px; --y: -16.4px; --w: 25.6px; --r: -46.3deg; }
+.otp--ok .otp-digito { animation: otp-some .2s ease-in both; animation-delay: calc(380ms + var(--i) * 45ms); }
 
 @keyframes otp-inchar {
   0% { width: 9px; height: 9px; border-radius: 50%; background: var(--otp-texto); border-color: transparent; }
@@ -425,20 +429,19 @@ button, input, select { font: inherit; color: inherit; }
 @keyframes otp-cursor { 50% { opacity: 0; } }
 @keyframes otp-respira { 50% { border-color: var(--otp-respira); box-shadow: 0 0 0 3px var(--otp-destaque-sombra); } }
 @keyframes otp-treme { 20%, 60% { transform: translateX(-7px); } 40%, 80% { transform: translateX(7px); } }
-@keyframes otp-verde { to { border-color: var(--otp-ok); background: var(--otp-ok-fundo); color: var(--otp-ok-texto); box-shadow: 0 0 0 3px var(--otp-ok-sombra); } }
-@keyframes otp-ponto {
-  from { border-color: var(--otp-ok); background: var(--otp-ok-fundo); }
-  to { width: 10px; height: 10px; border-radius: 50%; border-color: var(--otp-ok); background: var(--otp-ok); box-shadow: none; transform: translate(var(--dx), var(--dy)); }
+@keyframes otp-vira-visto {
+  18%, 34% { border-color: var(--otp-ok); background: var(--otp-ok-fundo); color: var(--otp-ok-texto); box-shadow: 0 0 0 3px var(--otp-ok-sombra); }
+  34% { width: var(--tam); height: 52px; border-radius: 10px; transform: translate(calc(-50% + var(--x0)), -50%); animation-timing-function: cubic-bezier(.6, 0, .25, 1); }
+  66%, 72% { width: 11px; height: 11px; border-radius: 6px; border-color: var(--otp-ok); background: var(--otp-ok); box-shadow: none; transform: translate(calc(-50% + var(--x)), calc(-50% + var(--y))) rotate(var(--r)); animation-timing-function: cubic-bezier(.3, 0, .2, 1); }
+  100% { width: var(--w); height: 10px; border-radius: 6px; border-color: var(--otp-ok); background: var(--otp-ok); box-shadow: none; transform: translate(calc(-50% + var(--x)), calc(-50% + var(--y))) rotate(var(--r)); }
 }
 @keyframes otp-some { to { opacity: 0; transform: scale(.4); } }
-@keyframes otp-aparece { to { opacity: 1; } }
-@keyframes otp-desenha { to { stroke-dashoffset: 0; } }
 
 /* campos de senha entram depois do visto */
 .otp-libera { animation: otp-libera .35s ease-out both; }
 @keyframes otp-libera { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
 
-@media (max-width: 360px) { .otp { gap: 6px; } .otp-caixa { --tam: 40px; } }
+@media (max-width: 360px) { .otp { --otp-vao: 6px; } .otp-caixa { --tam: 40px; } }
 
 /* quem pediu menos movimento: sem animação (o CodigoOtp já libera a nova senha na hora) */
 @media (prefers-reduced-motion: reduce) { .otp, .otp *, .otp-libera { animation: none !important; } }
